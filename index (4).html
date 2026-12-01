@@ -1,0 +1,1383 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffc400">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Empilhadeiras">
+<meta name="robots" content="noindex,nofollow">
+<title>Controle de Empilhadeiras</title>
+<script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: torre de controle do pátio — preciso, calmo, feito para decidir rápido.
+   IDEA: o painel de instrumentos de uma máquina industrial: mostradores circulares, faixa zebrada, placa amarela.
+   PICTURE: mostradores de saúde da frota e de preventiva, e as três empilhadeiras desenhadas com seu número.
+   COLOUR and TYPE: amarelo de segurança, grafite e vermelho de bloqueio; Barlow Condensed nos números e títulos, Barlow no texto.
+   LAYOUT: cabeçalho grafite, faixa amarela com a frota ao vivo, painel herói escuro e cartões claros em grade. */
+:root{color-scheme:light dark;
+--bg:light-dark(#f2f1ec,#0c0c0b);--sf:light-dark(#ffffff,#161615);--sf2:light-dark(#f7f6f1,#1d1d1b);--ink:light-dark(#141414,#f2f2ee);
+--mut:light-dark(#6a6a64,#9d9d96);--line:light-dark(#e6e4dc,#2a2a27);--track:light-dark(#ecebe4,#2a2a27);
+--card:var(--sf);--card2:var(--sf2);--g:#141414;--g2:#1f1f1d;
+--y:#ffc400;--yd:light-dark(#b58a00,#ffd447);--red:light-dark(#c8102e,#ff5a6e);--redbg:light-dark(#fdecef,#3a1218);
+--ok:light-dark(#0e7a55,#4fd1a0);--okbg:light-dark(#e5f4ec,#10301f);--warn:light-dark(#9a5b00,#ffb547);--warnbg:light-dark(#fff3da,#3a2a0c);
+--e24:#ffc400;--e25:light-dark(#2b2b29,#d6d6d0);--e26:#8a9aa8;
+--sh:light-dark(0 1px 2px rgba(20,20,20,.04),0 0 0 transparent),light-dark(0 12px 32px -18px rgba(20,20,20,.28),0 0 0 transparent);
+--r:18px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%;scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0;text-wrap:balance}
+h2{font-size:clamp(30px,4vw,46px);font-weight:800;letter-spacing:-.01em}h3{font-size:22px;font-weight:700}
+button,input,select,textarea{font:inherit;color:inherit}
+td,p,.meta{overflow-wrap:break-word}
+
+/* cabeçalho */
+.top{background:var(--g);color:#f2f2ee;padding-top:env(safe-area-inset-top);position:relative;z-index:30}
+.top::after{content:"";display:block;height:6px;background:repeating-linear-gradient(-45deg,var(--g) 0 10px,var(--y) 10px 20px)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:12px max(4vw,16px);max-width:1360px;margin:0 auto}
+.brand{display:flex;align-items:center;gap:12px;margin-right:auto;text-decoration:none;color:inherit}
+.mark{width:44px;height:44px;border-radius:12px;background:var(--y);display:grid;place-items:center;flex:none;box-shadow:0 0 0 4px rgba(255,196,0,.14)}
+.mark svg{width:32px;height:22px;color:var(--g);--fk:var(--g);--bg:var(--y)}
+.brand b{font:800 24px/1 "Barlow Condensed",sans-serif;display:block}.brand small{font-size:13px;color:#a9a9a2}
+nav{display:flex;flex-wrap:wrap;gap:4px;background:rgba(255,255,255,.06);padding:4px;border-radius:14px}nav[hidden]{display:none!important}
+nav a{display:flex;align-items:center;gap:7px;padding:9px 14px;border-radius:10px;text-decoration:none;color:#bdbdb6;font-weight:600;min-height:44px;transition:background .15s,color .15s}
+nav a svg{width:19px;height:19px;flex:none}
+nav a:hover{color:#fff;background:rgba(255,255,255,.07)}nav a[aria-current=page]{background:var(--y);color:var(--g)}
+.who{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600}
+.av{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font:800 16px/1 "Barlow Condensed",sans-serif;background:var(--y);color:var(--g);flex:none}
+.who small{display:block;font-size:12px;color:#a9a9a2;font-weight:600}
+
+/* faixa da frota ao vivo */
+.fleet{background:var(--y);color:var(--g)}
+.fleet .in{max-width:1360px;margin:0 auto;padding:10px max(4vw,16px);display:flex;gap:10px;align-items:center;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.fleet .in::-webkit-scrollbar{display:none}
+.fleet .lbl{font:700 14px/1.1 Barlow,sans-serif;flex:none;margin-right:6px;display:flex;align-items:center;gap:8px}
+.pulse{width:10px;height:10px;border-radius:50%;background:var(--g);box-shadow:0 0 0 0 rgba(20,20,20,.5)}
+.fp{flex:none;scroll-snap-align:start;display:flex;align-items:center;gap:10px;padding:6px 14px 6px 8px;border-radius:999px;background:rgba(255,255,255,.55);text-decoration:none;color:var(--g);min-height:48px;border:1px solid rgba(20,20,20,.08)}
+.fp:hover{background:rgba(255,255,255,.8)}
+.fp b{font:800 24px/1 "Barlow Condensed",sans-serif}.fp span{font-size:13px;font-weight:600;line-height:1.15}.fp small{display:block;font-size:12px;opacity:.7;font-weight:600}
+.fp .dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:5px;vertical-align:1px;background:#0e7a55}
+.fp.bloq{background:var(--g);color:#fff}.fp.bloq .dot{background:#ff5a6e}.fp.uso .dot{background:#2b2b29}.fp.prev .dot{background:#c8102e}
+.fp .ring{color:inherit}.fp .ring .arc{stroke:var(--g)}.fp.bloq .ring .arc{stroke:#ff5a6e}.fp .ring circle:first-child{stroke:rgba(20,20,20,.12)}.fp.bloq .ring circle:first-child{stroke:rgba(255,255,255,.18)}
+
+.demo{background:var(--sf2);border-bottom:1px solid var(--line);padding:8px max(4vw,16px);font-size:14px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:center}
+.demo select{min-height:36px;padding:4px 8px;border-radius:8px;border:1px solid var(--line);background:var(--sf);font-size:14px}
+main{max-width:1360px;margin:0 auto;padding:clamp(18px,3vw,36px) max(4vw,16px) 72px}
+main.in{animation:rise .35s ease both}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.head{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;margin-bottom:20px}
+.head p{margin:6px 0 0;color:var(--mut)}
+.sec{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 10px;margin:28px 0 12px}.sec h3{font-size:24px}.sec span{color:var(--mut);font-size:14px;white-space:nowrap}
+
+/* superfícies */
+.grid{display:grid;gap:16px}.g3{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}.g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+.card{background:var(--sf);border:1px solid var(--line);border-radius:var(--r);padding:20px;box-shadow:var(--sh)}
+.card h3{margin-bottom:14px}
+.split{display:grid;gap:16px;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr)}
+
+/* herói escuro */
+.hero{background:radial-gradient(120% 140% at 100% 0%,#2a2a26 0%,var(--g) 55%);color:#f2f2ee;border-radius:24px;padding:clamp(20px,3vw,34px);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px 32px;align-items:center;position:relative;overflow:hidden;margin-bottom:16px}
+.hero::before{content:"";position:absolute;right:-60px;top:-60px;width:280px;height:280px;border-radius:50%;background:radial-gradient(circle,rgba(255,196,0,.22),transparent 65%);pointer-events:none}
+.hero h2{color:#fff;font-size:clamp(30px,4.2vw,50px)}.hero p{color:#b8b8b0;margin:8px 0 0}
+.hero .ring{color:#fff}.hero .ring circle:first-child{stroke:rgba(255,255,255,.1)}
+.hero .gauge{display:grid;justify-items:center;gap:6px;position:relative}
+.hero .gauge em{font-style:normal;font-weight:700;font-size:14px;padding:3px 12px;border-radius:999px;background:var(--y);color:var(--g)}
+.minis{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.mini{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:10px 14px;min-width:130px}
+.mini b{display:block;font:800 26px/1.05 "Barlow Condensed",sans-serif;color:#fff;white-space:nowrap}.mini span{font-size:13px;color:#b8b8b0}
+.seg2{display:inline-flex;background:rgba(255,255,255,.08);border-radius:12px;padding:4px;gap:2px;margin-top:16px}
+.seg2 button{border:0;background:transparent;color:#cfcfc8;font-weight:700;padding:8px 14px;border-radius:9px;cursor:pointer;min-height:40px}
+.seg2 button[aria-pressed=true]{background:var(--y);color:var(--g)}
+.ring{display:block;overflow:visible}.ring .arc{transition:stroke-dasharray .8s cubic-bezier(.2,.8,.2,1)}
+.rt{fill:currentColor;font-family:"Barlow Condensed",sans-serif;font-weight:800}.rs{fill:currentColor;opacity:.65;font-weight:600}
+
+/* KPIs */
+.kpi{position:relative;overflow:hidden;display:flex;flex-direction:column;gap:2px;padding:18px 18px 14px}
+.kpi .l{font-size:14px;font-weight:600;color:var(--mut)}
+.kpi .v{font:800 clamp(30px,2.8vw,42px)/1.05 "Barlow Condensed",sans-serif;margin:4px 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi .s{font-size:13px;color:var(--mut)}
+.kpi .spark{width:100%;height:36px;margin-top:10px;display:block}
+.dl{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:700;padding:2px 8px;border-radius:999px;align-self:flex-start;margin-top:4px;white-space:nowrap}
+.dl.good{background:var(--okbg);color:var(--ok)}.dl.bad{background:var(--redbg);color:var(--red)}.dl.eq{background:var(--sf2);color:var(--mut)}
+
+/* gráficos */
+.chart{position:relative;padding-left:34px}
+.gl{position:absolute;left:34px;right:0;border-top:1px dashed var(--line);font-size:11px;color:var(--mut)}.gl span{position:absolute;left:-34px;top:-8px;width:30px;text-align:right}
+.cols{display:flex;align-items:flex-end;gap:4px;height:230px;position:relative}
+.col{flex:1;display:flex;flex-direction:column-reverse;height:100%;position:relative;border-radius:6px 6px 0 0;cursor:default}
+.col i{display:block;width:100%;transition:filter .15s}.col i:last-child{border-radius:6px 6px 0 0}.col:hover i{filter:brightness(.88)}
+.col .tip{position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);background:var(--g);color:#fff;font-size:12px;font-weight:700;padding:4px 8px;border-radius:6px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .15s;z-index:3}
+.col:hover .tip{opacity:1}
+.xl{display:flex;gap:4px;font-size:12px;color:var(--mut);margin-top:8px;padding-left:34px}.xl span{flex:1;text-align:center;overflow:hidden;white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;margin-top:12px}.legend i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:6px;vertical-align:-1px}
+.fr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}.fr:first-of-type{border-top:0;padding-top:0}
+.fr .ring{color:var(--ink)}
+.hb{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;margin-bottom:10px;font-size:14px}
+.hb .prog{grid-column:1/-1}.hb b{font-variant-numeric:tabular-nums}
+.prog{height:8px;border-radius:99px;background:var(--track);overflow:hidden}.prog i{display:block;height:100%;background:var(--ink);border-radius:99px;transition:width .6s}
+.prog.y i{background:var(--yd)}.prog.bad i{background:var(--red)}.prog.ok i{background:var(--ok)}
+.heat{width:100%;border-collapse:separate;border-spacing:4px;font-size:14px}
+.heat th{border:0;padding:4px;text-align:center;font-size:13px}.heat th:first-child{text-align:left}
+.heat td{border:0;padding:0;height:38px;text-align:center;border-radius:8px;font-weight:700;font-variant-numeric:tabular-nums}
+.heat td.nm{text-align:left;font-weight:600;padding-right:6px;height:auto;line-height:1.2}
+
+/* pódio */
+.podium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:8px;margin:6px 0 10px}
+.pd{display:grid;justify-items:center;gap:6px;text-align:center}
+.pd .av{width:44px;height:44px;font-size:19px}.pd b{font-size:14px;line-height:1.15}.pd small{font-size:12px;color:var(--mut)}
+.pd .blk{width:100%;border-radius:12px 12px 4px 4px;display:grid;place-items:center;font:800 26px/1 "Barlow Condensed",sans-serif;color:var(--g)}
+.pd.p1 .blk{height:96px;background:linear-gradient(180deg,#ffd447,#ffc400)}.pd.p2 .blk{height:70px;background:linear-gradient(180deg,#e2e4e7,#c9ccd1)}.pd.p3 .blk{height:54px;background:linear-gradient(180deg,#e7a46a,#d08b4a)}
+.rank{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.medal{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font:800 16px/1 "Barlow Condensed",sans-serif;background:var(--sf2)}
+.rank .nm{flex:1}.rank small{display:block;color:var(--mut);font-size:13px}
+
+/* chips, botões, campos */
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;padding:4px 11px;border-radius:999px;background:var(--sf2);white-space:nowrap;border:1px solid transparent}
+.chip.ok{background:var(--okbg);color:var(--ok)}.chip.bad{background:var(--redbg);color:var(--red)}.chip.warn{background:var(--warnbg);color:var(--warn)}.chip.y{background:var(--y);color:var(--g)}
+.chip.glass{background:rgba(255,255,255,.08);color:#f2f2ee;border-color:rgba(255,255,255,.1)}
+.chip svg{width:14px;height:14px}
+.meta{font-size:14px;color:var(--mut);margin-top:6px}.meta b{color:var(--ink)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:10px 20px;border-radius:12px;border:1.5px solid var(--ink);background:var(--ink);color:var(--bg);font-weight:700;cursor:pointer;text-decoration:none;transition:transform .12s,box-shadow .15s}
+.btn:active{transform:scale(.98)}
+.btn.y{background:var(--y);border-color:var(--y);color:var(--g);box-shadow:0 8px 20px -10px rgba(255,196,0,.9)}.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.ghost:hover{border-color:var(--ink)}.btn.red{background:var(--red);border-color:var(--red);color:#fff}.btn.sm{min-height:38px;padding:6px 14px;font-size:14px;border-radius:10px}
+.hero .btn.ghost{color:#fff;border-color:rgba(255,255,255,.25)}
+.btn:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.seg button:focus-visible,.seg2 button:focus-visible{outline:3px solid var(--yd);outline-offset:2px}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+label.f{display:grid;gap:6px;font-size:14px;font-weight:600}
+input,select,textarea{font-size:16px;min-height:48px;padding:10px 14px;border-radius:12px;border:1.5px solid var(--line);background:var(--sf);width:100%;transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{border-color:var(--ink);box-shadow:0 0 0 4px rgba(255,196,0,.25);outline:none}
+textarea{min-height:90px;resize:vertical}
+.fields{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}
+.big{font:800 clamp(38px,6vw,58px)/1 "Barlow Condensed",sans-serif}
+
+/* empilhadeiras */
+.fk{display:block;width:100%;text-align:left;cursor:pointer;position:relative;overflow:hidden;padding:18px;border:1.5px solid var(--line);transition:border-color .15s,transform .15s,box-shadow .15s;color:var(--ink);font:inherit}
+.fk:hover:not([disabled]){transform:translateY(-2px);border-color:var(--ink)}
+.fk[aria-pressed=true]{border-color:var(--y);box-shadow:0 0 0 3px var(--y),var(--sh)}
+.fk[disabled]{cursor:not-allowed}
+.fk .top2{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.fk .num{font:800 64px/.9 "Barlow Condensed",sans-serif;letter-spacing:-.02em}
+.fk .art{position:relative;height:120px;margin:4px 0 8px}
+.fk .art::before{content:"";position:absolute;inset:10% 15% 0;border-radius:50%;background:radial-gradient(closest-side,rgba(255,196,0,.35),transparent);}
+.fk.bloq .art::before{background:radial-gradient(closest-side,rgba(200,16,46,.28),transparent)}.fk.uso .art::before{background:radial-gradient(closest-side,rgba(120,120,120,.22),transparent)}
+.fk svg.fkart{position:relative;width:100%;height:100%;color:var(--ink);--fk:var(--y)}
+.fk.bloq svg.fkart{--fk:var(--red)}.fk.uso svg.fkart{--fk:var(--mut)}
+.fk .foot{display:flex;align-items:center;gap:12px;border-top:1px solid var(--line);padding-top:12px}
+.fk .foot .ring{color:var(--ink);flex:none}.fk .foot div{font-size:13px;color:var(--mut);line-height:1.3}.fk .foot b{color:var(--ink);font-size:15px}
+.fk .sel{position:absolute;top:12px;right:12px;width:28px;height:28px;border-radius:50%;background:var(--y);display:none;place-items:center}
+.fk[aria-pressed=true] .sel{display:grid}.fk[aria-pressed=true] .top2 .chip{margin-right:34px}
+.stepper{display:flex;gap:8px;margin:4px 0 16px;flex-wrap:wrap}
+.step{display:flex;align-items:center;gap:8px;padding:8px 14px 8px 8px;border-radius:999px;background:var(--sf);border:1px solid var(--line);font-weight:700;font-size:14px;color:var(--mut)}
+.step i{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-style:normal;background:var(--sf2);font-size:13px}
+.step.on{color:var(--ink);border-color:var(--ink)}.step.on i{background:var(--y);color:var(--g)}.step.done{color:var(--ink)}.step.done i{background:var(--ink);color:var(--bg)}
+
+/* checklist */
+.ckhead{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center}
+.ckhead .ring{color:var(--ink)}
+.groups{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));margin-top:16px;align-items:start}
+.gcard{padding:6px 18px 8px}
+.gh{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0 10px}
+.gh h4{margin:0;font:800 20px/1.1 "Barlow Condensed",sans-serif}
+.item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 10px;margin:0 -10px;border-top:1px solid var(--line);border-radius:10px;transition:background .15s}
+.item>span{font-weight:600}.item.an{background:var(--redbg)}.item.nn>span{color:var(--mut)}
+.crit{display:inline-block;font-size:11px;font-weight:800;color:var(--red);margin-left:6px;white-space:nowrap;text-transform:none;border:1px solid currentColor;border-radius:6px;padding:0 5px;vertical-align:1px}
+.seg{display:flex;flex:none;gap:6px}
+.seg button{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:62px;min-height:44px;border:1.5px solid var(--line);border-radius:12px;background:var(--sf);font-weight:800;cursor:pointer;transition:all .12s}
+.seg button svg{width:16px;height:16px}
+.seg button.n[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:#fff}.seg button.a[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+.seg button:hover{border-color:var(--ink)}
+.ckact{position:sticky;bottom:12px;z-index:5;display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px;background:color-mix(in srgb,var(--sf) 88%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:18px;padding:12px 14px;box-shadow:0 18px 40px -20px rgba(0,0,0,.45)}
+.ckact .cnt{font-weight:700;font-size:14px;margin-right:auto;display:flex;align-items:center;gap:10px}
+.ckact .cnt .prog{width:120px}
+
+/* expediente ativo */
+.shift{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,260px);gap:16px;align-items:center;border:2px solid var(--ink)}
+
+/* alertas */
+.alert{border-radius:14px;padding:14px 16px;font-weight:600;margin-bottom:16px;display:flex;gap:12px;align-items:flex-start}
+.alert::before{content:"";flex:none;width:8px;align-self:stretch;border-radius:8px;background:currentColor;opacity:.8}
+.alert>div{flex:1}
+.alert.bad{background:var(--redbg);color:var(--red)}.alert.warn{background:var(--warnbg);color:var(--warn)}.alert.ok{background:var(--okbg);color:var(--ok)}
+.alert ul{margin:6px 0 0;padding-left:20px;font-weight:500}
+
+/* manutenção */
+.pv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center}.pv .ring{color:var(--ink)}
+.board{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:start}
+.lane{background:var(--sf2);border:1px solid var(--line);border-radius:var(--r);padding:14px}
+.lane h3{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;font-size:20px}
+.lane h3::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--y);margin-right:8px}.lane h3{justify-content:flex-start}.lane h3 .chip{margin-left:auto}
+.lane.l2 h3::before{background:var(--ink)}.lane.l3 h3::before{background:var(--ok)}
+.os{background:var(--sf);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:10px;box-shadow:var(--sh)}
+.os.c{border-left:5px solid var(--red)}.os p{margin:8px 0 0;font-size:14px}
+.sla{margin-top:10px;font-size:12px;color:var(--mut);display:grid;gap:4px}
+
+/* tabelas */
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mut);font-weight:700;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap;background:var(--sf2)}
+th:first-child{border-radius:10px 0 0 10px}th:last-child{border-radius:0 10px 10px 0}
+td{padding:12px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tbody tr.click{cursor:pointer}tbody tr.click:hover td{background:var(--sf2)}
+.scroll{overflow-x:auto}
+.person{display:flex;align-items:center;gap:10px}.person .av{width:34px;height:34px;font-size:15px}
+.filters{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));margin-bottom:16px}
+.sumrow{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+
+/* modal e diversos */
+.modal{position:fixed;inset:0;background:rgba(10,10,10,.55);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);display:grid;place-items:center;padding:16px;z-index:50}
+.modal[hidden]{display:none}
+.mbox{background:var(--sf);border-radius:22px;width:min(660px,100%);max-height:92vh;overflow:auto;padding:24px;border:1px solid var(--line);box-shadow:0 30px 80px -30px rgba(0,0,0,.6);animation:rise .25s ease both}
+.mbox h3{margin-bottom:14px;font-size:28px}
+.mbox .ckgroup{margin-top:18px}.mbox .ckgroup h4{margin:0 0 6px;font:800 18px/1.2 "Barlow Condensed",sans-serif}
+.mact{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;margin-top:20px}
+.err{color:var(--red);font-weight:600;font-size:14px;min-height:1em;margin-top:10px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(10px);background:var(--g);color:#fff;padding:12px 18px;border-radius:14px;font-weight:600;z-index:60;max-width:92vw;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;box-shadow:0 18px 40px -16px rgba(0,0,0,.6);border-left:5px solid var(--y)}
+#toast.on{opacity:1;transform:translateX(-50%)}
+.hits{display:grid;gap:6px;margin-top:6px}.hits button{display:flex;align-items:center;gap:10px;text-align:left;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--sf2);cursor:pointer;min-height:44px}
+.hits img{width:28px;height:28px;border-radius:50%}
+.doclink{font-size:14px;font-weight:600;color:var(--ink)}
+.empty{color:var(--mut);padding:18px 0;text-align:center}
+.xp{display:grid;gap:6px;margin-top:14px;max-width:420px}.xp .prog{background:rgba(255,255,255,.12);height:10px}.xp .prog i{background:var(--y)}.xp span{font-size:13px;color:#b8b8b0}
+
+/* responsivo */
+@media(pointer:coarse){.seg button{min-height:52px;min-width:72px;font-size:17px}.btn{min-height:50px}.btn.sm{min-height:44px}input,select{min-height:50px}}
+@media(max-width:1080px){.split{grid-template-columns:minmax(0,1fr)}nav a{padding:9px 11px}.brand small{display:none}}
+@media(max-width:820px){
+ .bar{padding:10px max(4vw,14px)}.brand b{font-size:21px}.mark{width:38px;height:38px;border-radius:10px}.mark svg{width:28px;height:19px}
+ .who small{display:none}
+ nav{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:40;background:rgba(20,20,20,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;padding:6px;border-radius:20px;box-shadow:0 16px 40px -12px rgba(0,0,0,.55)}
+ nav a{flex-direction:column;justify-content:center;gap:3px;font-size:11.5px;padding:6px 2px;min-height:54px;text-align:center;line-height:1.1;border-radius:14px}
+ nav a svg{width:22px;height:22px}
+ main{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
+ #toast{bottom:calc(96px + env(safe-area-inset-bottom))}
+ .ckact{bottom:calc(84px + env(safe-area-inset-bottom))}
+ .modal{place-items:end stretch;padding:0}
+ .mbox{width:100%;max-height:92dvh;border-radius:22px 22px 0 0;padding:22px 18px 0}
+ .mact{position:sticky;bottom:0;background:var(--sf);margin:16px -18px 0;padding:12px 18px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+ .hero{grid-template-columns:minmax(0,1fr)}.hero .gauge{justify-self:start;grid-template-columns:auto auto;align-items:center;gap:14px}
+ .shift{grid-template-columns:minmax(0,1fr)}.shift svg.fkart{display:none}
+}
+@media(max-width:600px){
+ main{padding-top:16px}.head{margin-bottom:14px}.head>.btn,.head>.row{width:100%}.head>.btn{justify-content:center}
+ .grid{gap:12px}.card{padding:16px;border-radius:16px}
+ .g4{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.kpi{padding:14px 14px 10px}.kpi .v{font-size:28px}.kpi .s{display:none}.dl{font-size:12px}
+ .hero{border-radius:20px;padding:20px}.mini{min-width:0;flex:1 1 40%}.seg2{display:flex;width:100%}.seg2 button{flex:1}
+ .fk{display:grid;grid-template-columns:118px minmax(0,1fr);gap:4px 14px;align-items:center;padding:14px}
+ .fk .top2{grid-column:2;flex-direction:column;gap:6px}.fk .num{font-size:46px}.fk .art{grid-row:1/span 2;grid-column:1;height:84px;margin:0}
+ .fk .foot{grid-column:1/-1}
+ .groups{grid-template-columns:minmax(0,1fr)}.gcard{padding:4px 14px 6px}
+ .item{align-items:center}.item>span{font-size:15px}.crit{display:table;margin:3px 0 0}
+ .seg button{min-width:58px}.seg button svg{display:none}
+ .ckact{border-radius:16px;padding:10px 12px}.ckact .cnt{width:100%;font-size:13px}.ckact .cnt .prog{flex:1;width:auto}.ckact .btn{flex:1}.ckact .btn.ghost{flex:0 0 auto}.lg{display:none}
+ .ckfields{grid-template-columns:repeat(2,minmax(0,1fr))}.ckfields label:last-child{grid-column:1/-1}
+ .filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .cols{height:170px;gap:2px}.xl{gap:2px;font-size:11px}
+ .board{grid-template-columns:minmax(0,1fr)}
+ .demo{font-size:13px;justify-content:flex-start}.demo label{width:100%}.demo select{width:100%}
+ .mact .btn{flex:1}.big{font-size:40px}
+ table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut);font-weight:600}.stack td:empty{display:none}
+ tbody tr.click:hover td{background:none}
+}
+@media(max-width:380px){.g4{grid-template-columns:minmax(0,1fr)}.fk{grid-template-columns:90px minmax(0,1fr)}.seg button{min-width:52px}}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){.fk:hover:not([disabled]) svg.fkart{transform:translateX(6px)}.fk svg.fkart{transition:transform .3s}}
+@media(prefers-reduced-motion:no-preference){.pulse{animation:pl 2s infinite}@keyframes pl{0%{box-shadow:0 0 0 0 rgba(20,20,20,.45)}70%{box-shadow:0 0 0 8px rgba(20,20,20,0)}100%{box-shadow:0 0 0 0 rgba(20,20,20,0)}}}
+@media(prefers-reduced-motion:reduce){main.in,.mbox{animation:none}.ring .arc,.prog i{transition:none}}
+.heat th{background:none}.fk .meta{grid-column:1/-1}
+@media(max-width:600px){.ckhead{grid-template-columns:minmax(0,1fr)}.ckhead>.ring{display:none}.hero .gauge .ring{width:120px;height:120px}}
+
+@media(min-width:1000px){.g4{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.xl span{overflow:visible;position:relative}.xl span em{position:absolute;left:50%;transform:translateX(-50%);font-style:normal;white-space:nowrap}
+.xl{height:16px}
+@media(max-width:1280px) and (min-width:821px){.who>span:last-child{display:none}}
+@media(max-width:600px){.stepper{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:6px}.step{flex:none;font-size:13px;padding:6px 12px 6px 6px}.step i{width:22px;height:22px}
+ .hero .gauge{grid-template-columns:auto minmax(0,1fr)}.hero h2{font-size:30px}}
+.btn{white-space:nowrap}
+.pgrid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));align-items:stretch}
+.pcard{background:var(--sf);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:18px;display:flex;flex-direction:column;gap:14px;transition:border-color .15s,transform .15s}
+.pcard:hover{border-color:color-mix(in srgb,var(--ink) 35%,var(--line))}
+.pcard.pend{border-left:5px solid var(--y)}.pcard.off{opacity:.62}
+.ph{display:flex;align-items:center;gap:12px}.ph .av{width:50px;height:50px;font-size:21px}
+.pn{flex:1;min-width:0}.pn b{display:block;font-size:18px;line-height:1.2}.pn span{display:block;font-size:14px;color:var(--mut);margin-top:2px}
+.r-adm{background:var(--g);color:var(--y);border-color:rgba(255,196,0,.35)}.r-ges{background:var(--y);color:var(--g)}.r-op{background:var(--sf2);color:var(--ink);border-color:var(--line)}
+.pmeta{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,.9fr);gap:10px;padding:12px 14px;background:var(--sf2);border-radius:12px}
+.pmeta small{display:block;font-size:12px;color:var(--mut);font-weight:600;margin-bottom:3px}.pmeta b{white-space:nowrap;font-size:14px;font-variant-numeric:tabular-nums}.pmeta em{font-style:normal;color:var(--mut);font-weight:500}
+.pmeta .chip{font-size:12px;padding:2px 9px;white-space:normal;line-height:1.25}
+.docs{display:grid;gap:10px}
+.doc{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.di{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:var(--okbg);color:var(--ok)}.di svg{width:20px;height:20px}
+.doc.warn .di{background:var(--warnbg);color:var(--warn)}.doc.bad .di{background:var(--redbg);color:var(--red)}.doc.bad{border-color:color-mix(in srgb,var(--red) 35%,var(--line))}
+.dx b{display:block;font-size:14px}.dx small{display:block;font-size:12px;color:var(--mut)}.dx .prog{height:5px;margin:6px 0 4px}.dx .st{font-weight:700}
+.doc.ok .st{color:var(--ok)}.doc.warn .st{color:var(--warn)}.doc.bad .st{color:var(--red)}
+.nodoc{display:flex;gap:10px;align-items:center;font-size:14px;color:var(--mut);padding:12px 14px;border:1px dashed var(--line);border-radius:14px}.nodoc svg{width:18px;height:18px;color:var(--ok);flex:none}
+.pact{display:flex;gap:8px;margin-top:auto;flex-wrap:wrap}.pact .btn{flex:1 1 0}
+.ctool{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px}
+.tabs{display:flex;gap:4px;background:var(--sf);border:1px solid var(--line);border-radius:14px;padding:4px;overflow-x:auto;scrollbar-width:none;max-width:100%}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:none;border:0;background:transparent;padding:8px 12px;border-radius:10px;font-weight:700;font-size:14px;cursor:pointer;color:var(--mut);display:flex;gap:6px;align-items:center;min-height:40px;white-space:nowrap}
+.tabs button span{font-size:12px;background:var(--sf2);padding:1px 7px;border-radius:999px;color:var(--ink)}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}.tabs button[aria-selected=true] span{background:var(--y);color:var(--g)}
+.srch{position:relative;flex:1 1 260px;max-width:380px}.srch svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);width:18px;height:18px;color:var(--mut);pointer-events:none}.srch input{padding-left:42px}
+input[type=file]{padding:9px;border-style:dashed;cursor:pointer;background:var(--sf2);font-size:14px}
+input[type=file]::file-selector-button{border:0;background:var(--ink);color:var(--bg);font-weight:700;padding:8px 14px;border-radius:9px;margin-right:12px;cursor:pointer;font-family:inherit}
+.mh{margin:20px 0 10px;font:800 19px/1.2 "Barlow Condensed",sans-serif;display:flex;align-items:center;gap:8px}.mh::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--y)}
+.mbox .doclink{display:inline-block;margin-top:2px}
+@media(max-width:600px){.srch{max-width:none}.pmeta{grid-template-columns:repeat(2,minmax(0,1fr))}.pmeta>div:last-child{grid-column:1/-1}.ctool{gap:10px}}
+.av{overflow:hidden}.av img{width:100%;height:100%;object-fit:cover;display:block}
+.fotobox{display:flex;align-items:center;gap:16px;padding:14px;border:1px dashed var(--line);border-radius:16px;background:var(--sf2);margin-bottom:14px}
+.fotobox #fprev{width:84px;height:84px;font-size:32px;box-shadow:0 0 0 4px var(--sf),0 0 0 6px var(--y)}
+.fotobox b{display:block;font-size:15px}.fotobox small{display:block;font-size:13px;color:var(--mut);line-height:1.35;margin-top:2px}
+.fotobox label.btn{cursor:pointer}
+.ph .av img,.who .av img{border-radius:50%}
+.mcard{display:flex;flex-direction:column;gap:14px}
+.mcard.bloq{border-color:color-mix(in srgb,var(--red) 45%,var(--line));box-shadow:0 0 0 3px var(--redbg),var(--sh)}
+.mtop{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}.mtop>div{display:flex;align-items:center;gap:10px}
+.mnum{font:800 52px/.9 "Barlow Condensed",sans-serif;letter-spacing:-.02em}
+.mbody{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center}.mbody .ring{color:var(--ink)}
+.lbl2{font-size:12px;font-weight:700;color:var(--mut);text-transform:none}
+.fc{display:block;font:800 22px/1.1 "Barlow Condensed",sans-serif;margin:2px 0}.fc.late{color:var(--red)}.mbody small{display:block;font-size:13px;color:var(--mut)}
+.mstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--sf2);border-radius:12px;padding:10px 4px}
+.mstats div{text-align:center;padding:0 6px}.mstats div+div{border-left:1px solid var(--line)}.mstats b{display:block;font:800 20px/1.1 "Barlow Condensed",sans-serif;white-space:nowrap}.mstats span{font-size:12px;color:var(--mut)}
+.fchip{flex:none;border:1px solid var(--line);background:var(--sf);border-radius:999px;padding:7px 14px;font-weight:700;font-size:14px;cursor:pointer;min-height:38px;white-space:nowrap}
+.fchip[aria-pressed=true]{background:var(--y);border-color:var(--y);color:var(--g)}
+.fsel{width:auto;min-height:38px;padding:6px 12px;border-radius:999px;font-size:14px;font-weight:600}
+.lempty{border:1.5px dashed var(--line);border-radius:14px;padding:22px;text-align:center;color:var(--mut);margin-top:10px;font-size:14px}
+.oh{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.code{font:700 13px/1 Barlow,sans-serif;letter-spacing:.04em;color:var(--mut);background:var(--sf2);padding:5px 8px;border-radius:7px}
+.ot{display:flex;align-items:center;gap:12px;margin-top:12px}.ot b{font-size:16px;line-height:1.25}
+.oemp{flex:none;width:46px;height:46px;border-radius:12px;background:var(--g);color:var(--y);display:grid;place-items:center;font:800 22px/1 "Barlow Condensed",sans-serif}
+.os.c .oemp{background:var(--red);color:#fff}.os.done{opacity:.92}.os.done .oemp{background:var(--sf2);color:var(--ink)}
+.odone{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.track{position:relative;height:96px;margin:8px 6px 6px}
+.tline{position:absolute;left:0;right:0;bottom:24px;height:6px;border-radius:6px;background:linear-gradient(90deg,var(--red) 0,var(--y) 23%,var(--track) 23%)}
+.tick{position:absolute;bottom:0;transform:translateX(-50%);font-size:11px;color:var(--mut);white-space:nowrap;display:grid;justify-items:center;gap:4px}.tick i{width:1px;height:8px;background:var(--line)}
+.tick:first-of-type{transform:none;justify-items:start}.tick:last-of-type{transform:translateX(-100%);justify-items:end}
+.pin{position:absolute;bottom:36px;transform:translateX(-50%);display:grid;justify-items:center}
+.pin b{display:grid;place-items:center;width:38px;height:38px;border-radius:12px 12px 12px 2px;background:var(--ink);color:var(--bg);font:800 18px/1 "Barlow Condensed",sans-serif;box-shadow:var(--sh)}
+.pin.soon b{background:var(--y);color:var(--g)}.pin.late b{background:var(--red);color:#fff}
+.tlist{display:grid;gap:8px;margin-top:10px}.tlist div{display:flex;align-items:center;gap:10px;font-size:14px}
+.pin2{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:var(--ink);color:var(--bg);font:800 16px/1 "Barlow Condensed",sans-serif;flex:none}
+.pin2.soon{background:var(--y);color:var(--g)}.pin2.late{background:var(--red);color:#fff}
+@media(max-width:600px){.mnum{font-size:44px}.mbody .ring{width:92px;height:92px}.ctool .row{width:100%;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}.fsel{flex:none}}
+.mbox.wide{width:min(760px,100%);padding-top:0}
+.dh{position:relative;margin:0 -24px;padding:26px 24px 22px;background:radial-gradient(120% 160% at 100% 0%,#2a2a26,var(--g) 60%);color:#f2f2ee;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:18px;align-items:center;border-radius:22px 22px 0 0}
+.dh.rep{background:radial-gradient(120% 160% at 100% 0%,#5a1220,#1a0b0e 65%)}
+.dh::after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;background:repeating-linear-gradient(-45deg,var(--g) 0 9px,var(--y) 9px 18px)}
+.dnum{width:84px;height:84px;border-radius:18px;background:var(--y);color:var(--g);display:grid;place-items:center;align-content:center;font:800 44px/.9 "Barlow Condensed",sans-serif}
+.dnum small{font:700 10px/1 Barlow,sans-serif;opacity:.7;margin-top:4px}
+.dh.rep .dnum{background:#ff5a6e;color:#fff}
+.dti h3{color:#fff;margin:6px 0 2px;font-size:28px}.dti p{margin:0 0 8px;color:#b8b8b0;font-size:14px}.dti .code{background:rgba(255,255,255,.08);color:#cfcfc8}
+.dh .ring{color:#fff}.dh .ring circle:first-child{stroke:rgba(255,255,255,.12)}
+.dx2{position:absolute;top:10px;right:12px;width:36px;height:36px;border-radius:50%;border:0;background:rgba(255,255,255,.1);color:#fff;font-size:22px;line-height:1;cursor:pointer}
+.dx2:hover{background:rgba(255,255,255,.2)}
+.dop{display:flex;align-items:center;gap:12px;margin:18px 0 14px}.dop b{display:block;font-size:17px}.dop small{display:block;color:var(--mut);font-size:13px}
+.dmet{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr);gap:10px}
+.dmet>div{background:var(--sf2);border-radius:14px;padding:12px 14px}.dmet small{display:block;font-size:12px;color:var(--mut);font-weight:600}.dmet b{font:800 26px/1.1 "Barlow Condensed",sans-serif;white-space:nowrap}
+.odr{display:flex;align-items:center;gap:8px;margin-top:2px}.odr span{font:800 22px/1 "Barlow Condensed",sans-serif;background:var(--g);color:var(--y);padding:6px 9px;border-radius:8px;letter-spacing:.03em;white-space:nowrap;font-variant-numeric:tabular-nums}
+.odr span.pend{background:transparent;color:var(--mut);border:1.5px dashed var(--line);font-size:15px}.odr i{flex:1;height:2px;min-width:14px;background:repeating-linear-gradient(90deg,var(--mut) 0 4px,transparent 4px 8px)}
+.dtl{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:10px;margin:18px 2px 6px}
+.tp{display:grid;justify-items:center;text-align:center;gap:2px;min-width:110px}.tp i{width:16px;height:16px;border-radius:50%;border:3px solid var(--line);background:var(--sf)}
+.tp.on i{border-color:var(--ok);background:var(--ok)}.tp.bad i{border-color:var(--red);background:var(--red)}.tp b{font-size:15px}.tp small{font-size:12px;color:var(--mut)}
+.tb{height:4px;border-radius:4px;background:var(--line);margin-top:6px;position:relative;overflow:hidden}.tb.run::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--ok),var(--y));width:60%;border-radius:4px}
+.dan{border:1.5px solid color-mix(in srgb,var(--red) 40%,var(--line));background:var(--redbg);border-radius:16px;padding:14px 16px;margin-top:16px}
+.dan h4{margin:0 0 8px;color:var(--red);font:800 19px/1.2 "Barlow Condensed",sans-serif}
+.ai{display:flex;align-items:center;gap:8px;padding:6px 0;font-weight:600;color:var(--ink)}.ai svg{width:18px;height:18px;color:#fff;background:var(--red);border-radius:50%;padding:2px;flex:none}
+.dos{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:10px;padding-top:10px;border-top:1px dashed color-mix(in srgb,var(--red) 35%,transparent);font-size:14px}.dos .btn{margin-left:auto}
+.dall{display:flex;align-items:center;gap:10px;margin-top:16px;padding:14px 16px;border-radius:16px;background:var(--okbg);color:var(--ok);font-weight:700}.dall svg{width:22px;height:22px;flex:none}
+.dobs{display:grid;gap:10px;margin-top:14px}.dobs blockquote{margin:0;padding:12px 16px;border-left:4px solid var(--y);background:var(--sf2);border-radius:0 12px 12px 0;font-size:15px}
+.dobs small{display:block;font-size:12px;color:var(--mut);font-weight:700;margin-bottom:2px}
+.dgr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
+.dgr section{border:1px solid var(--line);border-radius:16px;padding:12px 14px}
+.dgh{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.dgh b{font:800 18px/1.1 "Barlow Condensed",sans-serif}
+.dits{display:flex;flex-wrap:wrap;gap:6px}
+.dit{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:600;padding:5px 10px;border-radius:999px;background:var(--sf2);color:var(--mut);line-height:1.2}
+.dit{max-width:100%;overflow-wrap:anywhere}.dit svg{width:13px;height:13px;flex:none}.dit.n{background:var(--okbg);color:var(--ok)}.dit.a{background:var(--red);color:#fff}
+@media(max-width:820px){.mbox.wide{padding-top:0}.dh{margin:0 -18px;border-radius:22px 22px 0 0;padding:24px 18px 20px}}
+@media(max-width:600px){.dh{grid-template-columns:auto minmax(0,1fr)}.dh .ring{display:none}.dnum{width:68px;height:68px;font-size:36px;border-radius:16px}.dti h3{font-size:23px}
+ .dmet{grid-template-columns:repeat(2,minmax(0,1fr))}.dmet .odo{grid-column:1/-1}.dgr{grid-template-columns:minmax(0,1fr)}.tp{min-width:90px}}
+
+.dgr section{padding:14px 16px 6px}
+.dgh{margin-bottom:8px}.dcount{font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px}.dcount.ok{background:var(--okbg);color:var(--ok)}.dcount.bad{background:var(--redbg);color:var(--red)}
+.dseg{display:flex;gap:3px;margin-bottom:6px}.dseg i{flex:1;height:5px;border-radius:3px;background:var(--line)}.dseg i.n{background:var(--ok)}.dseg i.a{background:var(--red)}
+.drow{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
+.drow:first-of-type{border-top:0}
+.dic{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--sf2)}.dic svg{width:13px;height:13px}
+.drow.n .dic{background:var(--okbg);color:var(--ok)}.drow.a .dic{background:var(--red);color:#fff}
+.dlb{font-weight:600;line-height:1.3;overflow-wrap:break-word}.dlb em{font-style:normal;font-size:11px;font-weight:700;color:var(--mut);border:1px solid var(--line);border-radius:5px;padding:0 5px;margin-left:6px;white-space:nowrap;vertical-align:1px}
+.dst{font-size:12px;font-weight:700;color:var(--mut);white-space:nowrap}.drow.a{background:var(--redbg);margin:0 -16px;padding:9px 16px}.drow.a .dst,.drow.a .dlb{color:var(--red)}.drow.a .dlb em{color:var(--red);border-color:currentColor}
+.drow.n .dst{color:var(--ok)}
+.hcard{display:flex;flex-direction:column;gap:12px}
+.hhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px}
+.hleg{display:flex;flex-wrap:wrap;gap:8px}
+.hl{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--sf);border-radius:999px;padding:6px 12px;font-weight:600;font-size:13px;cursor:pointer;min-height:36px}
+.hl i{width:10px;height:10px;border-radius:50%}.hl b{font-weight:800;color:var(--mut)}
+.hl[aria-pressed=false]{opacity:.45;text-decoration:line-through}.hl[disabled]{cursor:default;opacity:.7}
+.fig{position:relative}.fig>svg{position:absolute;inset:0;width:100%;height:100%;display:block}.hfig{height:300px;touch-action:pan-y}
+.hfig svg{overflow:visible}
+.ax{fill:var(--mut);font-size:11px;font-family:Barlow,sans-serif}.ax.b{font-weight:700;fill:var(--ink)}
+.gl2{stroke:var(--line);stroke-dasharray:3 4}.avg{stroke:var(--ink);stroke-dasharray:6 5;opacity:.55}.cur{stroke:var(--ink);stroke-width:1.5;opacity:.35}
+.htip{position:absolute;top:8px;z-index:4;background:var(--g);color:#f2f2ee;border-radius:12px;padding:10px 12px;font-size:13px;min-width:190px;box-shadow:0 16px 36px -14px rgba(0,0,0,.6);pointer-events:none}
+.htip b{display:block;margin-bottom:6px;text-transform:capitalize;color:var(--y)}
+.htip div{display:flex;align-items:center;gap:8px;padding:2px 0}.htip div i{width:9px;height:9px;border-radius:50%;flex:none}.htip div span{margin-left:auto;font-weight:700;padding-left:12px;white-space:nowrap}
+.htip .tt{border-top:1px solid rgba(255,255,255,.15);margin-top:4px;padding-top:6px}.htip .tt i{background:#fff}
+.hsum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.hsum>div{background:var(--sf2);border-radius:12px;padding:10px 12px}.hsum small{display:block;font-size:12px;color:var(--mut);font-weight:600}.hsum b{font:800 22px/1.15 "Barlow Condensed",sans-serif;white-space:nowrap}.hsum span{display:block;font-size:12px;color:var(--mut)}
+@media(max-width:600px){.hsum{grid-template-columns:repeat(2,minmax(0,1fr))}.hfig{height:250px}.hhead .tabs{width:100%}}
+.tl,.ts{font-style:normal}.ts{display:none}.lbl3{paint-order:stroke;stroke:var(--sf);stroke-width:4px}
+.hfig.calor{height:240px}
+@media(max-width:600px){.tl{display:none}.ts{display:inline}.hhead .tabs button{flex:1;justify-content:center}.hleg{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.hl{flex:none;font-size:12px;padding:5px 10px}.hfig.calor{height:230px}}
+.clock{display:flex;flex-direction:column;align-items:flex-end;line-height:1.1;padding:2px 14px;border-left:1px solid rgba(255,255,255,.12);border-right:1px solid rgba(255,255,255,.12)}
+.clock b{font:800 26px/1 "Barlow Condensed",sans-serif;color:var(--y);font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.clock span{font-size:12px;color:#a9a9a2;margin-top:3px;white-space:nowrap}.clock .cs{display:none}
+.thm{width:44px;height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#f2f2ee;display:grid;place-items:center;cursor:pointer;flex:none}
+.thm:hover{background:rgba(255,255,255,.12)}.thm svg{width:20px;height:20px}
+.hero{border:1px solid rgba(255,255,255,.06)}
+.ophero .opid{display:flex;gap:14px;align-items:center}.ophero .opid .av{box-shadow:0 0 0 3px var(--g),0 0 0 5px var(--y)}.ophero .opid p{margin:4px 0 0}
+.shiftbar{margin-top:18px;max-width:560px}.shiftbar b{font-size:14px;color:#fff}.shiftbar span{font-size:13px;color:#b8b8b0}
+.shiftbar .prog{background:rgba(255,255,255,.12);margin-top:8px;height:8px}.shiftbar .prog i{background:linear-gradient(90deg,var(--y),#ffe27a)}
+.shift.live{border-color:var(--y);box-shadow:0 0 0 3px rgba(255,196,0,.25),var(--sh)}
+.elap{font:800 clamp(36px,5vw,52px)/1 "Barlow Condensed",sans-serif;margin:6px 0 12px;font-variant-numeric:tabular-nums}
+.smet{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.smet>div{background:var(--sf2);border-radius:12px;padding:10px 12px}.smet small{display:block;font-size:12px;color:var(--mut);font-weight:600}.smet b{font-size:15px}
+.badges{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
+.bdg{display:flex;gap:12px;align-items:center;background:var(--sf);border:1px solid var(--line);border-radius:16px;padding:12px 14px;box-shadow:var(--sh)}.bdg .ring{color:var(--ink);flex:none}
+.bdg b{display:block;font-size:16px}.bdg small{color:var(--mut);font-size:13px;line-height:1.3;display:block}
+.bdg.ok{border-color:var(--y);background:linear-gradient(135deg,color-mix(in srgb,var(--y) 16%,var(--sf)),var(--sf))}
+.guide{margin-top:16px;display:grid;gap:16px}
+.gprog{display:flex;gap:3px}.gprog button{flex:1;height:9px;border:0;border-radius:5px;background:var(--track);cursor:pointer;padding:0;min-width:0}
+.gprog button.n{background:var(--ok)}.gprog button.a{background:var(--red)}.gprog button.cur{outline:2px solid var(--ink);outline-offset:2px}
+.gtop{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.gq{font-size:clamp(28px,4.5vw,42px);margin:0}.ghint{margin:0;color:var(--mut);font-size:17px;max-width:62ch}
+.gbtns{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.gb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:128px;border-radius:22px;border:2px solid var(--line);background:var(--sf);font:800 24px/1 "Barlow Condensed",sans-serif;cursor:pointer;transition:transform .1s,background .15s,border-color .15s;color:var(--ink)}
+.gb svg{width:40px;height:40px;padding:8px;border-radius:50%}.gb.n svg{background:var(--okbg);color:var(--ok)}.gb.a svg{background:var(--redbg);color:var(--red)}
+.gb:active{transform:scale(.97)}.gb.n:hover,.gb.n.on{border-color:var(--ok);background:var(--okbg);color:var(--ok)}.gb.a:hover,.gb.a.on{border-color:var(--red);background:var(--redbg);color:var(--red)}
+.gnav{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.gdone{display:flex;gap:14px;align-items:center;padding:16px;border-radius:16px;background:var(--okbg);color:var(--ok)}.gdone.warn{background:var(--warnbg);color:var(--warn)}.gdone.bad{background:var(--redbg);color:var(--red)}
+.gdone>svg{width:44px;height:44px;flex:none;padding:8px;border-radius:50%;background:currentColor;color:inherit}.gdone>svg{stroke:#fff}.gdone h3{margin:0;color:inherit}.gdone p{margin:4px 0 0;color:var(--ink)}
+.grev{display:flex;flex-wrap:wrap;gap:6px}.grev .dit{border:0;cursor:pointer;font-family:inherit;text-align:left}
+.item .ih{display:block;font-size:12.5px;font-weight:500;color:var(--mut);margin-top:2px;line-height:1.35}
+.tl2{display:grid;gap:8px}
+.tli{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto auto;gap:12px;align-items:center;text-align:left;width:100%;background:var(--sf);border:1px solid var(--line);border-radius:14px;padding:10px 14px;cursor:pointer;font:inherit;color:inherit;transition:border-color .15s}
+.tli:hover{border-color:var(--ink)}
+.tdot{width:10px;height:10px;border-radius:50%;background:var(--ok)}.tli.warn .tdot{background:var(--warn)}.tli.bad .tdot{background:var(--red)}.tli.run .tdot{background:var(--y);box-shadow:0 0 0 4px rgba(255,196,0,.28)}
+.temp{width:42px;height:42px;border-radius:12px;background:var(--g);color:var(--y);display:grid;place-items:center;font:800 21px/1 "Barlow Condensed",sans-serif}
+.ttx b{display:block;font-size:15px}.ttx small{color:var(--mut);font-size:13px}.thr{font:800 19px/1 "Barlow Condensed",sans-serif;white-space:nowrap}
+@media(max-width:820px){.clock{padding:0 10px;border-right:0}.clock b{font-size:21px}.clock .cl{display:none}.clock .cs{display:block}.who>span:last-child{display:none}.brand small{display:none}.thm{width:40px;height:40px}}
+@media(max-width:600px){.bar{flex-wrap:nowrap;gap:8px}.brand b{font-size:17px;line-height:1.05}.brand{gap:8px}.clock{border-left:0;padding:0 4px}
+ .smet{grid-template-columns:repeat(2,minmax(0,1fr))}.smet>div:last-child{grid-column:1/-1}.gb{min-height:110px}.gnav .meta{display:none}.item .ih{display:none}
+ .tli{grid-template-columns:auto auto minmax(0,1fr) auto;gap:10px;padding:10px 12px}.tli .chip{display:none}.ophero .opid .av{width:50px!important;height:50px!important}}
+.itabs{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 0 16px}
+.kpi.clk{cursor:pointer;transition:border-color .15s,transform .15s}.kpi.clk:hover{border-color:var(--ink);transform:translateY(-2px)}
+.kx{position:absolute;top:14px;right:14px;font-size:12px;font-weight:700;color:var(--mut);opacity:0;transition:opacity .15s}.kpi.clk:hover .kx,.kpi.clk:focus-visible .kx{opacity:1}
+.bandh{fill:var(--ink);opacity:.06}.pt{fill:#141414;font:800 11px/1 Barlow,sans-serif;pointer-events:none}
+.cbox{touch-action:pan-y}
+.utils{display:grid;grid-template-columns:minmax(0,1.3fr) repeat(3,minmax(0,1fr));gap:14px;margin-top:16px;align-items:center}
+.ut{display:flex;align-items:center;gap:14px;background:var(--sf2);border-radius:16px;padding:14px}.ut .ring{color:var(--ink);flex:none}.ut b{display:block;font-size:15px}.ut span{font-size:13px;color:var(--mut)}
+.ut.main{background:var(--g);color:#f2f2ee}.ut.main .ring{color:#fff}.ut.main .ring circle:first-child{stroke:rgba(255,255,255,.12)}.ut.main b{font:800 28px/1 "Barlow Condensed",sans-serif;color:#fff}.ut.main span{color:#b8b8b0}
+.pnt{padding:14px 0;border-top:1px solid var(--line)}.pnt:first-of-type{border-top:0;padding-top:0}
+.pbig{font:800 34px/1 "Barlow Condensed",sans-serif;margin:10px 0 8px}.pbig small{display:block;font:600 13px/1.3 Barlow,sans-serif;color:var(--mut);margin-top:4px}
+.kzs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}.kzs>div{background:var(--sf2);border-radius:12px;padding:10px 12px}
+.kzs small{display:block;font-size:12px;color:var(--mut);font-weight:600}.kzs b{font:800 24px/1.1 "Barlow Condensed",sans-serif;white-space:nowrap}.kzs span{display:block;font-size:12px;color:var(--mut)}
+@media(max-width:1000px){.utils{grid-template-columns:repeat(2,minmax(0,1fr))}.ut.main{grid-column:1/-1}}
+@media(max-width:600px){.utils{grid-template-columns:minmax(0,1fr)}.kzs{grid-template-columns:repeat(2,minmax(0,1fr))}.itabs .meta{display:none}.itabs .tabs{width:100%}.itabs .tabs button{flex:1;justify-content:center}.ut .ring{width:84px;height:84px}.ut.main .ring{width:110px;height:110px}}
+@media(min-width:821px){nav{position:relative}}
+nav{gap:2px;padding:5px;border-radius:16px;background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.03));border:1px solid rgba(255,255,255,.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 10px 30px -18px rgba(0,0,0,.8)}
+.nind{position:absolute;top:0;left:0;width:0;height:0;border-radius:12px;background:linear-gradient(180deg,#ffd75a,#ffc400 60%,#f2b600);box-shadow:0 8px 22px -8px rgba(255,196,0,.85),inset 0 1px 0 rgba(255,255,255,.55),inset 0 -2px 0 rgba(0,0,0,.08);transition:transform .38s cubic-bezier(.2,.9,.2,1),width .38s cubic-bezier(.2,.9,.2,1),height .38s;z-index:0;pointer-events:none}
+nav a{position:relative;z-index:1;gap:9px;padding:7px 14px 7px 8px;border-radius:12px;color:#c4c4bc}
+nav a:hover{background:rgba(255,255,255,.06)}nav a[aria-current=page]{background:transparent;color:#141414}nav a[aria-current=page]:hover{background:transparent}
+.ni{position:relative;display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:rgba(255,255,255,.07);transition:background .2s,transform .2s;flex:none}
+nav a:hover .ni{background:rgba(255,255,255,.12)}nav a[aria-current=page] .ni{background:rgba(20,20,20,.12)}
+.ni svg{width:18px!important;height:18px!important}
+.nl{white-space:nowrap}
+.nb{position:absolute;top:-7px;left:19px;min-width:18px;height:18px;border-radius:9px;padding:0 4px;font:800 10px/14px Barlow,sans-serif;text-align:center;background:#ff5a6e;color:#fff;border:2px solid var(--g);box-sizing:border-box}
+.nb.y{background:var(--y);color:#141414}.nb.k{background:#f2f2ee;color:#141414}
+.nb.dot{min-width:0;width:11px;height:11px;padding:0;top:-3px;left:22px;background:#4fd1a0}
+.nb.live{animation:nbp 2s infinite}@keyframes nbp{0%{box-shadow:0 0 0 0 rgba(255,196,0,.6)}70%{box-shadow:0 0 0 7px rgba(255,196,0,0)}100%{box-shadow:0 0 0 0 rgba(255,196,0,0)}}
+nav a[aria-current=page] .nb{border-color:#ffc400}
+nav kbd{font:700 10px/1 Barlow,sans-serif;border:1px solid rgba(255,255,255,.18);border-radius:5px;padding:3px 5px;color:#8f8f88;margin-left:-2px;opacity:0;transform:translateX(-4px);transition:opacity .2s,transform .2s}
+nav a:hover kbd,nav a:focus-visible kbd{opacity:1;transform:none}nav a[aria-current=page] kbd{border-color:rgba(20,20,20,.25);color:rgba(20,20,20,.6)}
+@media(max-width:1180px){nav kbd{display:none}}
+@media(max-width:1080px){nav a{padding:7px 10px 7px 7px}}
+@media(max-width:820px){
+ nav{border-radius:22px;padding:6px;background:rgba(18,18,17,.9);border:1px solid rgba(255,255,255,.08)}
+ nav a{flex-direction:column;gap:4px;padding:6px 2px 5px;border-radius:16px;font-size:11px;min-height:58px}
+ .nind{border-radius:16px}
+ .ni{width:30px;height:28px;background:transparent}nav a:hover .ni{background:transparent}nav a[aria-current=page] .ni{background:transparent;transform:translateY(-1px)}
+ .nl{font-weight:700}
+}
+@media(prefers-reduced-motion:reduce){.nind{transition:none}.nb.live{animation:none}}
+
+/* login (Firebase) */
+#login{position:fixed;inset:0;z-index:200;background:var(--bg);display:grid;place-items:center;padding:max(5vw,16px);overflow:auto}
+#login[hidden]{display:none}
+#login .lbox{width:min(100%,400px);background:var(--sf);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:28px 24px;display:grid;gap:14px}
+#login .lmark{width:64px;height:64px;border-radius:16px;background:var(--y);display:grid;place-items:center}
+#login .lmark svg{width:44px;height:30px;color:#141414;--fk:#141414;--bg:#ffc400}
+#login h2{font-size:32px}#login p{margin:0;color:var(--mut)}
+#login .f{display:grid;gap:6px;font-weight:600;font-size:14px}
+#login .f input{min-height:46px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--sf2);font-size:16px}
+#login .lerr{min-height:20px;font-size:14px;color:var(--red);font-weight:600}
+#login .btn{min-height:48px;border:0;border-radius:12px;background:var(--y);color:#141414;font-weight:700;font-size:16px;cursor:pointer}
+#login .btn:disabled{opacity:.6}
+#login .llinks{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#login .llinks button{background:none;border:0;color:var(--yd);font-weight:700;cursor:pointer;padding:6px 0;min-height:36px}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="fk" viewBox="0 0 230 150">
+<rect x="150" y="6" width="9" height="116" rx="2" fill="currentColor" opacity=".55"/><rect x="161" y="6" width="6" height="116" fill="currentColor" opacity=".3"/>
+<rect x="168" y="66" width="7" height="54" fill="currentColor"/><path d="M168 113h56v7h-56z" fill="currentColor"/>
+<path d="M28 72h112l12 22v28H18V86z" fill="var(--fk)"/><path d="M58 72V22h64l20 50" fill="none" stroke="currentColor" stroke-width="7" stroke-linejoin="round"/>
+<rect x="10" y="62" width="34" height="50" rx="6" fill="currentColor" opacity=".85"/><rect x="80" y="50" width="24" height="22" rx="4" fill="currentColor" opacity=".7"/>
+<circle cx="50" cy="124" r="19" fill="currentColor"/><circle cx="50" cy="124" r="7" fill="var(--bg)"/>
+<circle cx="130" cy="126" r="16" fill="currentColor"/><circle cx="130" cy="126" r="6" fill="var(--bg)"/></symbol></svg>
+
+<header class="top"><div class="bar">
+<a class="brand" href="#"><span class="mark"><svg><use href="#fk"/></svg></span><div><b>Controle de Empilhadeiras</b><small>Checklist diário · Manutenção · Indicadores</small></div></a>
+<nav id="nav"></nav><div class="clock" id="clock"><b id="ckt">--:--:--</b><span class="cl" id="ckd"></span><span class="cs" id="cks"></span></div><button class="thm" id="thm" type="button" aria-label="Alternar tema claro ou escuro"></button><div class="who" id="who"></div></div></header>
+<div class="fleet" id="fleet" hidden></div>
+<div class="demo" id="demo" hidden></div>
+<main id="main"><p class="empty">Carregando…</p></main>
+<div class="modal" id="modal" hidden><div class="mbox" role="dialog" aria-modal="true" id="mbox"></div></div>
+<div id="toast" role="status"></div>
+<div id="login" hidden></div>
+
+<script>
+{
+/* ============================================================
+   CONFIGURAÇÃO DO FIREBASE
+   Cole aqui os dados do seu projeto (Console do Firebase >
+   Configurações do projeto > Seus apps > Config).
+   Enquanto estiver como "COLE_AQUI", o site roda em modo demonstração.
+   ============================================================ */
+const FIREBASE_CONFIG={
+  apiKey:"AIzaSyCxcx86VXq2VaCPtBudNB6damf4UVLSBWU",
+  authDomain:"empilhadeiras-3d736.firebaseapp.com",
+  projectId:"empilhadeiras-3d736",
+  appId:"1:686278039668:web:04fb2702138a03a936d921"
+};
+const FBCFG=()=>!!(window.firebase&&FIREBASE_CONFIG.apiKey&&!/^COLE/.test(FIREBASE_CONFIG.apiKey));
+const FROTA=['24','25','26'];
+const PREV_H=250;
+const GRUPOS=[
+ ['Vazamentos',[['agua','Vazamento de água'],['oleo','Vazamento de óleo'],['fluido','Vazamento de fluido de freio',1],['gas','Vazamento de gás',1]]],
+ ['Níveis',[['hid','Nível de óleo hidráulico'],['rad','Nível de água do radiador'],['motor','Nível de óleo do motor/cárter'],['bat','Nível de líquido da bateria']]],
+ ['Comandos e segurança',[['pedais','Pedais (acelerador/freio)',1],['freiomao','Freio de mão',1],['buzina','Buzina/Alarme de ré',1],['farois','Faróis e lanternas'],['setas','Setas'],['painel','Luz do painel'],['direcao','Direção',1]]],
+ ['Estrutura e motor',[['ruido','Motor/Ruído/Correia'],['torre','Torre/rolamentos/mangueiras/corrente/comando',1],['garfo','Garfo/Trava',1],['pneus','Pneus/estado e calibragem'],['espelhos','Espelhos'],['pintura','Pintura/Amassado']]]];
+const ITENS=GRUPOS.flatMap(g=>g[1]);const NOME=Object.fromEntries(ITENS.map(i=>[i[0],i[1]]));
+const CRIT=new Set(ITENS.filter(i=>i[2]).map(i=>i[0]));
+const FUNCOES=['Operador de empilhadeira','Conferente','Auxiliar de logística','Líder de turno','Supervisor','Coordenador','Gerente','Técnico de manutenção'];
+const DEPTOS=['Logística','Armazenagem','Expedição','Recebimento','Célula de Recuperação','Manutenção','Qualidade'];
+const ECOL={'24':'var(--e24)','25':'var(--e25)','26':'var(--e26)'};
+
+let DB=null,USER=null,ASSETS=null,DEMO=false,FB=false;const DEMOURL={};
+const ME={id:null,owner:false,edit:false,name:''};
+const S={ck:[],os:[],cad:[],acc:{},fr:{},loaded:0};
+const F={emp:null,turno:'',hor:'',itens:{},obs:'',conf:false,gi:0,mode:''};
+const FL={emp:'',per:'30',st:'',q:''};let PER=30;
+let pending=false;const tried=new Set();
+
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dISO=(d=new Date())=>{const z=new Date(d.getTime()-d.getTimezoneOffset()*6e4);return z.toISOString().slice(0,10)};
+const addD=(s,n)=>{const d=new Date(s+'T12:00:00');d.setDate(d.getDate()+n);return dISO(d)};
+const fD=s=>s?s.slice(8,10)+'/'+s.slice(5,7)+'/'+s.slice(0,4):'—';
+const fDT=i=>i?new Date(i).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
+const n1=x=>(Math.round((+x||0)*10)/10).toLocaleString('pt-BR');
+const hrs=(a,b)=>((b?new Date(b):new Date())-new Date(a))/36e5;
+const nowI=()=>new Date().toISOString();
+const autoTurno=()=>{const h=new Date().getHours();return h>=6&&h<14?'1':h>=14&&h<22?'2':'3'};
+const cpfMask=v=>{const d=String(v||'').replace(/\D/g,'').slice(0,11);return d.replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d{1,2})$/,'$1-$2')};
+const cpfHide=v=>{const d=String(v||'').replace(/\D/g,'');return d.length===11?'***.'+d.slice(3,6)+'.'+d.slice(6,9)+'-**':'—'};
+function cpfOk(c){c=String(c).replace(/\D/g,'');if(c.length!==11||/^(\d)\1+$/.test(c))return false;for(let t=9;t<11;t++){let s=0;for(let i=0;i<t;i++)s+=+c[i]*(t+1-i);if(((s*10)%11)%10!==+c[t])return false}return true}
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),3200)}
+const ATT={},ATTP={},ATTF={};let attT=null;
+function attLoad(id){if(ATT[id])return Promise.resolve(ATT[id]);if(ATTP[id])return ATTP[id];
+ return ATTP[id]=(async()=>{const d=await DB.doc('anexos/'+id).get();if(!d.exists)throw new Error('Anexo não encontrado.');const b=await (await fetch(d.data().dados)).blob();return ATT[id]=URL.createObjectURL(b)})().catch(e=>{delete ATTP[id];throw e})}
+const docUrl=id=>DEMO?(DEMOURL[id]||'#'):FB?(ATT[id]||'#att:'+encodeURIComponent(id)):'/_blob/'+encodeURIComponent(id);
+const imgUrl=id=>{if(DEMO)return DEMOURL[id]||'';if(!FB)return '/_blob/'+encodeURIComponent(id);if(ATT[id])return ATT[id];
+ if(!ATTP[id]&&!ATTF[id])attLoad(id).then(()=>{clearTimeout(attT);attT=setTimeout(()=>render(true),200)}).catch(()=>{ATTF[id]=1});return ''};
+document.addEventListener('click',e=>{const a=e.target.closest('a[href^="#att:"]');if(!a)return;e.preventDefault();
+ const id=decodeURIComponent(a.getAttribute('href').slice(5)),w=window.open('','_blank');
+ attLoad(id).then(u=>{if(w)w.location.href=u;else window.open(u,'_blank')}).catch(()=>{if(w)w.close();toast('Não foi possível abrir o anexo.')})},true);
+
+let LASTV='';
+const CHK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>';
+const ALR='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 5v9M12 19h.01"/></svg>';
+function avHtml(id,name,st=''){const c=id?S.cad.find(x=>x.id===id):null;const f=c&&c.foto;return`<span class="av"${st?` style="${st}"`:''}>${(f&&imgUrl(f))?`<img src="${esc(imgUrl(f))}" alt="" loading="lazy">`:esc(ini(name))}</span>`}
+async function shrink(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{const s=Math.min(im.width,im.height),sc=Math.min(1,360/s),cv=document.createElement('canvas');cv.width=cv.height=Math.max(1,Math.round(s*sc));
+ cv.getContext('2d').drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,cv.width,cv.height);URL.revokeObjectURL(u);cv.toBlob(b=>b?res(new File([b],'foto.jpg',{type:'image/jpeg'})):rej(new Error('Não foi possível processar a foto.')),'image/jpeg',.86)};
+ im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('Formato de foto não suportado. Use JPG ou PNG.'))};im.src=u})}
+const ini=n=>String(n||'?').split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase()||'?';
+function ring(p,o={}){const s=o.s||64,w=o.w||7,r=(s-w)/2,c=2*Math.PI*r,v=Math.max(0,Math.min(100,+p||0)),m=s/2;
+ return`<svg class="ring" width="${s}" height="${s}" viewBox="0 0 ${s} ${s}" aria-hidden="true"><circle cx="${m}" cy="${m}" r="${r}" fill="none" stroke="${o.track||'var(--track)'}" stroke-width="${w}"/><circle class="arc" cx="${m}" cy="${m}" r="${r}" fill="none" stroke="${o.col||'var(--y)'}" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${(c*v/100).toFixed(2)} ${c.toFixed(2)}" transform="rotate(-90 ${m} ${m})"/>${o.t?`<text class="rt" x="50%" y="${o.sub?'46%':'52%'}" text-anchor="middle" dominant-baseline="middle" style="font-size:${o.fs||Math.round(s*.3)}px">${esc(o.t)}</text>`:''}${o.sub?`<text class="rs" x="50%" y="68%" text-anchor="middle" style="font-size:${Math.max(10,Math.round(s*.085))}px">${esc(o.sub)}</text>`:''}</svg>`}
+function spark(v,col){if(!v||v.length<2)return'';const W=120,H=36,mx=Math.max(...v),mn=Math.min(...v),rg=(mx-mn)||1;
+ const pts=v.map((x,i)=>[(i/(v.length-1))*W,H-3-((x-mn)/rg)*(H-8)]);const d=pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ');
+ return`<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="${d} L${W} ${H} L0 ${H}Z" fill="${col}" opacity=".13"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>`}
+function delta(c,p,up=true,pp=false){if(c==null||p==null||!isFinite(c)||!isFinite(p))return'<span class="dl eq">sem comparação</span>';
+ if(pp){const v=(c-p)*100;if(Math.abs(v)<.5)return'<span class="dl eq">estável</span>';return`<span class="dl ${(v>0)===up?'good':'bad'}">${v>0?'▲':'▼'} ${n1(Math.abs(v))} p.p.</span>`}
+ if(p===0&&c===0)return'<span class="dl eq">estável</span>';if(p===0)return`<span class="dl ${up?'good':'bad'}">▲ novo</span>`;
+ const v=(c-p)/Math.abs(p)*100;if(Math.abs(v)<1)return'<span class="dl eq">estável</span>';return`<span class="dl ${(v>0)===up?'good':'bad'}">${v>0?'▲':'▼'} ${Math.abs(Math.round(v))}%</span>`}
+
+/* ---------- regras de negócio ---------- */
+function role(){if(DEMO)return ME.demoRole||null;if(ME.owner)return'Administrador';const a=S.acc[ME.id];return a&&a.ativo?a.perfil:null}
+const isMgr=()=>['Gestor','Administrador'].includes(role());
+const myCad=()=>S.cad.find(c=>c.id===ME.id)||null;
+const myName=()=>myCad()?.nome||ME.name||(ME.owner?'Administrador':'Usuário');
+function docIssues(c){const t=dISO(),i=[];if(!c){return['Cadastro não encontrado']}
+ if(!c.cert)i.push('Certificado do curso de empilhadeira não anexado');else if(c.certVal&&c.certVal<t)i.push('Certificado do curso vencido em '+fD(c.certVal));
+ if(!c.aso)i.push('Liberação médica não anexada');else if(c.asoVal&&c.asoVal<t)i.push('Liberação médica vencida em '+fD(c.asoVal));return i}
+function docSoon(c){const t=dISO(),l=addD(t,30),o=[];if(c.certVal&&c.certVal>=t&&c.certVal<=l)o.push('Certificado vence '+fD(c.certVal));if(c.asoVal&&c.asoVal>=t&&c.asoVal<=l)o.push('Liberação médica vence '+fD(c.asoVal));return o}
+function lastHor(e){let m=0;for(const c of S.ck)if(c.emp===e)m=Math.max(m,+c.horFim||0,+c.horIni||0);for(const o of S.os)if(o.emp===e&&o.horConc)m=Math.max(m,+o.horConc);return m}
+function prevInfo(e){let base=+(S.fr[e]?.horPrev)||0;for(const o of S.os)if(o.emp===e&&o.tipo==='Preventiva'&&o.status==='Concluída'&&o.horConc)base=Math.max(base,+o.horConc);
+ const atual=lastHor(e);let semBase=false;if(!base){semBase=true;const ini=S.ck.filter(c=>c.emp===e).map(c=>+c.horIni).filter(x=>x>0);base=ini.length?Math.min(...ini):atual}
+ const desde=Math.max(0,atual-base);return{base,atual,desde,rest:PREV_H-desde,pct:Math.min(100,desde/PREV_H*100),semBase}}
+function empStatus(e){const crit=S.os.find(o=>o.emp===e&&o.critica&&o.status!=='Concluída');const open=S.ck.find(c=>c.emp===e&&c.status==='aberto');const p=prevInfo(e);
+ if(crit)return{k:'bloq',t:'Bloqueada',d:'OS crítica em aberto',chip:'bad'};
+ if(open)return{k:'uso',t:'Em uso',d:(open.opNome||'Operador')+' desde '+fDT(open.ini),chip:'',ck:open};
+ if(p.rest<=0)return{k:'ok',t:'Preventiva vencida',d:'Passou '+n1(-p.rest)+' h do limite',chip:'warn'};
+ return{k:'ok',t:'Disponível',d:'Faltam '+n1(p.rest)+' h para a preventiva',chip:'ok'}}
+async function ensurePrev(e){if(!S.rd||!['ck','os','fr'].every(k=>S.rd.has(k)))return;const p=prevInfo(e);if(p.rest>0)return;const id='prev-'+e+'-'+Math.round(p.base);if(tried.has(id)||S.os.some(o=>o.id===id))return;tried.add(id);
+ if(S.os.some(o=>o.emp===e&&o.tipo==='Preventiva'&&o.status!=='Concluída'))return;
+ try{await DB.collection('os').doc(id).set({emp:e,tipo:'Preventiva',origem:'Automática (250 h)',itens:[],desc:'Manutenção preventiva programada a cada '+PREV_H+' h. Horímetro atual '+n1(p.atual)+' h.',status:'Aberta',aberta:nowI(),critica:false,abertaPor:'Sistema',hor:p.atual})}catch(err){}}
+function streak(opId){const days=new Set(S.ck.filter(c=>c.opId===opId).map(c=>c.data));let d=dISO(),n=0;if(!days.has(d))d=addD(d,-1);while(days.has(d)){n++;d=addD(d,-1)}return n}
+const horasCk=c=>c.horFim!=null&&c.horFim!==''?Math.max(0,+c.horFim-+c.horIni):0;
+
+/* ---------- escrita ---------- */
+async function W(fn,ok){try{await fn();if(ok)toast(ok);return true}catch(e){toast('Não foi possível salvar: '+(e&&(e.code==='invalid_argument'||e.code==='permission-denied')?'seu acesso não permite esta ação.':(e&&e.message)||'erro'));return false}}
+
+/* ---------- navegação ---------- */
+const VIEWS={painel:['Indicadores',1],operador:['Operadores',0],checklists:['Checklists',1],manutencao:['Manutenção',0],cadastro:['Cadastro',1]};
+const ICO={painel:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',operador:'<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>',checklists:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',manutencao:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',cadastro:'<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/>'};
+const ico=v=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[v]}</svg>`;
+function allowed(){const r=role();if(!r)return[];return Object.keys(VIEWS).filter(v=>!VIEWS[v][1]||isMgr())}
+function cur(){const h=location.hash.slice(1),a=allowed();return a.includes(h)?h:(a[0]||'')}
+function navBadge(v){try{if(v==='manutencao'){const o=S.os.filter(x=>x.status!=='Concluída');if(!o.length)return'';const cr=o.some(x=>x.critica);return`<b class="nb ${cr?'':'k'}" title="${o.length} OS em aberto${cr?', com crítica':''}">${o.length}</b>`}
+ if(v==='cadastro'){const n=S.cad.filter(c=>!S.acc[c.id]).length;return n?`<b class="nb y" title="${n} cadastro(s) aguardando aprovação">${n}</b>`:''}
+ if(v==='checklists'){const n=S.ck.filter(c=>c.status==='aberto').length;return n?`<b class="nb y live" title="${n} expediente(s) em andamento">${n}</b>`:''}
+ if(v==='operador'){return S.ck.some(c=>c.opId===ME.id&&c.status==='aberto')?'<b class="nb dot" title="Você está em operação"></b>':''}}catch(_){}return''}
+let NAVPOS=null;
+function placeNav(){const nav=$('#nav'),a=nav&&nav.querySelector('a[aria-current=page]'),ind=nav&&nav.querySelector('.nind');if(!a||!ind)return;
+ const to={x:a.offsetLeft,y:a.offsetTop,w:a.offsetWidth,h:a.offsetHeight};const set=p=>{ind.style.width=p.w+'px';ind.style.height=p.h+'px';ind.style.transform=`translate(${p.x}px,${p.y}px)`};
+ if(NAVPOS&&(NAVPOS.x!==to.x||NAVPOS.w!==to.w)){ind.style.transition='none';set(NAVPOS);void ind.offsetWidth;ind.style.transition='';requestAnimationFrame(()=>set(to))}else set(to);NAVPOS=to}
+addEventListener('resize',()=>{NAVPOS=null;placeNav()});
+function renderNav(){const a=allowed(),c=cur();$('#nav').innerHTML='<span class="nind" aria-hidden="true"></span>'+a.map((v,i)=>`<a href="#${v}" ${v===c?'aria-current="page"':''} title="${VIEWS[v][0]} (tecla ${i+1})"><span class="ni">${ico(v)}${navBadge(v)}</span><span class="nl">${VIEWS[v][0]}</span><kbd>${i+1}</kbd></a>`).join('');$('#nav').hidden=a.length<2;requestAnimationFrame(placeNav);
+ const r=role();$('#who').innerHTML=ME.id||DEMO?`${avHtml(ME.id,myName())}<span>${esc(myName())}${r?`<small>${esc(r)}</small>`:''}</span>`:'';if(FB&&ME.id&&!$('#sair'))$('#who').insertAdjacentHTML('beforeend','<button id="sair" type="button" style="margin-left:6px;background:transparent;border:1px solid rgba(255,255,255,.28);color:#f2f2ee;border-radius:10px;padding:6px 12px;min-height:36px;cursor:pointer;font-weight:600">Sair</button>');renderFleet()}
+function renderFleet(){const f=$('#fleet');if(!DB||!role()){f.hidden=true;return}f.hidden=false;
+ f.innerHTML=`<div class="in"><span class="lbl"><i class="pulse"></i>Frota agora</span>${FROTA.map(e=>{const s=empStatus(e),p=prevInfo(e);const k=s.k==='bloq'?'bloq':s.k==='uso'?'uso':p.rest<=0?'prev':'';
+  return`<a class="fp ${k}" href="#manutencao" title="${esc(s.d)}">${ring(p.pct,{s:34,w:4})}<b>${e}</b><span><span class="dot"></span>${esc(s.t)}<small>${p.rest>0?'preventiva em '+n1(p.rest)+' h':'preventiva vencida'}</small></span></a>`}).join('')}</div>`}
+function render(force){const a=document.activeElement;if(!force&&a&&$('#main').contains(a)&&a.matches('input,textarea,select')){pending=true;return}pending=false;
+ renderNav();const m=$('#main');if(!DB){m.innerHTML='<p class="empty">Carregando…</p>';return}
+ const r=role();if(!r){m.innerHTML=vOnboard();return}
+ const v=cur();if(v!==LASTV){m.classList.remove('in');void m.offsetWidth;m.classList.add('in');LASTV=v}m.innerHTML=({painel:vPainel,operador:vOperador,checklists:vChecklists,manutencao:vManut,cadastro:vCadastro})[v]();if(v==='painel')setupH();else if(HRO){HRO.disconnect();HRO=null}setupCharts();
+ if(isMgr())FROTA.forEach(ensurePrev)}
+document.addEventListener('focusout',()=>setTimeout(()=>{if(pending)render()},250));
+addEventListener('hashchange',()=>{render(true);scrollTo(0,0)});
+
+/* ---------- onboarding ---------- */
+function vOnboard(){const c=myCad();
+ if(!ME.id)return`<div class="card"><h2>Acesso não identificado</h2><p>Entre com sua conta para usar o sistema. Se você já entrou, peça ao administrador para compartilhar o sistema com você como Colaborador.</p></div>`;
+ if(c){const a=S.acc[ME.id];return`<div class="head"><div><h2>Cadastro enviado</h2><p>${a&&a.recusado?'Sua solicitação foi recusada. Fale com seu gestor.':'Aguardando aprovação do gestor ou administrador.'}</p></div><button class="btn ghost" data-act="selfedit">Revisar meus dados</button></div>${cadResumo(c)}`}
+ return`<div class="head"><div><h2>Bem-vindo ao controle de empilhadeiras</h2><p>Antes do primeiro checklist, preencha seu cadastro. Operadores precisam anexar o certificado do curso e a liberação médica.</p></div></div><div class="card"><button class="btn y" data-act="selfedit">Fazer meu cadastro</button></div>`}
+function cadResumo(c){const iss=c.perfil==='Operador'?docIssues(c):[];return`<div class="card"><div class="fields">
+ <div><div class="meta">Nome</div><b>${esc(c.nome)}</b></div><div><div class="meta">CPF</div><b>${esc(cpfMask(c.cpf))}</b></div>
+ <div><div class="meta">Função</div><b>${esc(c.funcao)}</b></div><div><div class="meta">Departamento</div><b>${esc(c.depto)}</b></div>
+ <div><div class="meta">Perfil solicitado</div><b>${esc(c.perfil)}</b></div><div><div class="meta">Documentos</div>${docLinks(c)}</div></div>
+ ${iss.length?`<div class="alert warn" style="margin:14px 0 0">${iss.map(esc).join('<br>')}</div>`:''}</div>`}
+function docLinks(c){const l=[];if(c.cert)l.push(`<a class="doclink" target="_blank" rel="noopener" href="${esc(docUrl(c.cert))}">Certificado${c.certVal?' · até '+fD(c.certVal):''}</a>`);
+ if(c.aso)l.push(`<a class="doclink" target="_blank" rel="noopener" href="${esc(docUrl(c.aso))}">Liberação médica${c.asoVal?' · até '+fD(c.asoVal):''}</a>`);return l.length?l.join('<br>'):'<span class="meta">Sem anexos</span>'}
+
+/* ---------- operadores ---------- */
+function lvl(n){return{l:Math.floor(n/10)+1,p:(n%10)*10,rest:10-(n%10)}}
+const HINT={agua:'Procure poças ou gotejamento de água sob a máquina e no radiador.',oleo:'Olhe o piso sob o motor e a transmissão: manchas escuras indicam vazamento.',
+ fluido:'Verifique rodas, cilindros de freio e o reservatório do fluido.',gas:'Cheiro de gás ou chiado no cilindro e nas mangueiras. Na dúvida, marque anormal.',
+ hid:'Nível do óleo hidráulico entre o mínimo e o máximo no visor ou na vareta.',rad:'Com o motor frio, confira o nível de água no reservatório do radiador.',
+ motor:'Vareta do óleo do motor entre as marcas de mínimo e máximo.',bat:'Nível do líquido e terminais da bateria sem corrosão.',
+ pedais:'Acelerador e freio voltam sozinhos e o freio segura firme.',freiomao:'O freio de estacionamento segura a máquina parada.',
+ buzina:'Buzina e alarme de ré tocam com clareza.',farois:'Faróis e lanternas acendem e estão inteiros.',setas:'As setas piscam dos dois lados.',
+ painel:'As luzes do painel acendem no teste e nenhuma luz de alerta fica acesa.',direcao:'Volante sem folga e a máquina vira para os dois lados sem esforço anormal.',
+ ruido:'Motor sem ruídos estranhos e correia sem trinca ou folga.',torre:'Torre, rolamentos, mangueiras, correntes e comandos sem folga, vazamento ou trinca.',
+ garfo:'Garfos sem trinca ou empeno e travas bem encaixadas.',pneus:'Pneus sem cortes, sem desgaste excessivo e com calibragem correta.',
+ espelhos:'Espelhos inteiros e bem ajustados.',pintura:'Registre amassados ou danos novos na estrutura.'};
+const GOF=ITENS.map(i=>GRUPOS.find(g=>g[1].includes(i))[0]);
+const wbr=t=>t.replace(/\//g,'/<wbr>');
+function turnoInfo(d=new Date()){const h=d.getHours()+d.getMinutes()/60;let t,a,b;if(h>=6&&h<14){t='1';a=6;b=14}else if(h>=14&&h<22){t='2';a=14;b=22}else{t='3';a=22;b=30}
+ const hh=h<6?h+24:h;return{t,ini:String(a%24).padStart(2,'0')+':00',fim:String(b%24).padStart(2,'0')+':00',pct:Math.max(0,Math.min(100,(hh-a)/(b-a)*100)),rest:b-hh}}
+function fmtDur(h){const m=Math.max(0,Math.floor(h*60));return Math.floor(m/60)+'h '+String(m%60).padStart(2,'0')+'min'}
+function badges(opId){const l=S.ck.filter(k=>k.opId===opId).sort((a,b)=>(b.ini||'').localeCompare(a.ini||''));let perf=0;for(const k of l){if(k.status==='aberto')continue;if((k.anormais||[]).length)break;perf++}
+ const hT=l.reduce((s,k)=>s+horasCk(k),0),st=streak(opId);
+ return[['Sequência',st,5,'dias seguidos'],['Inspeções',l.length,l.length>=50?100:l.length>=10?50:10,'checklists'],['Perfeitas',perf,10,'seguidas sem anomalia'],['Horas',Math.round(hT),hT>=100?500:100,'horas operadas']].map(([n,v,g,u])=>({n,v,g,u,ok:v>=g}))}
+function vOperador(){const c=myCad(),iss=isMgr()?[]:c?docIssues(c):['Faça seu cadastro com os documentos para operar'];
+ const mine=S.ck.find(k=>k.opId===ME.id&&k.status==='aberto');const st=streak(ME.id);
+ const myCks=S.ck.filter(k=>k.opId===ME.id);const m0=dISO().slice(0,8)+'01';const mes=myCks.filter(k=>k.data>=m0);const hMes=mes.reduce((s,k)=>s+horasCk(k),0);
+ const fin=myCks.filter(k=>k.status!=='aberto');const conf=fin.length?Math.round(fin.filter(k=>!(k.anormais||[]).length).length/fin.length*100):null;const L=lvl(myCks.length);const T=turnoInfo();
+ const hora=new Date().getHours(),saud=hora<12?'Bom dia':hora<18?'Boa tarde':'Boa noite';
+ let h=`<section class="hero ophero"><div><div class="opid">${avHtml(ME.id,myName(),'width:58px;height:58px;font-size:24px')}<div><h2>${saud}, ${esc(myName().split(' ')[0])}</h2><p>${esc(role()||'')}${c?' · '+esc(c.funcao||''):''}</p></div></div>
+ <div class="shiftbar"><div class="row" style="justify-content:space-between"><b>${T.t}º turno · ${T.ini} às ${T.fim}</b><span data-live="turno">${fmtDur(T.rest)} restantes</span></div><div class="prog"><i data-live="turnobar" style="width:${T.pct}%"></i></div></div>
+ <div class="minis"><div class="mini"><b>${st}</b><span>${st===1?'dia seguido':'dias seguidos'}</span></div><div class="mini"><b>${n1(hMes)} h</b><span>operadas no mês</span></div>
+ <div class="mini"><b>${mes.length}</b><span>checklists no mês</span></div><div class="mini"><b>${conf==null?'—':conf+'%'}</b><span>conformes</span></div></div>
+ <div class="xp"><div class="prog"><i style="width:${L.p}%"></i></div><span>Nível ${L.l} · faltam ${L.rest} checklist${L.rest===1?'':'s'} para o nível ${L.l+1}</span></div></div>
+ <div class="gauge">${mine?ring(Math.min(100,hrs(mine.ini)/8*100),{s:150,w:12,t:n1(hrs(mine.ini))+'h',fs:38,sub:'em operação'}):ring(L.p,{s:150,w:12,t:String(L.l),sub:'nível'})}<em>${mine?'Empilhadeira '+esc(mine.emp):'Nível '+L.l}</em></div></section>`;
+ if(iss.length&&!mine)h+=`<div class="alert bad"><div>Você não pode iniciar um checklist até resolver:<ul>${iss.map(i=>`<li>${esc(i)}</li>`).join('')}</ul></div></div>`;
+ else if(c&&!isMgr()){const s=docSoon(c);if(s.length)h+=`<div class="alert warn"><div>${s.map(esc).join(' · ')}. Renove antes do vencimento.</div></div>`}
+ if(mine){const p=prevInfo(mine.emp);h+=`<div class="card shift live"><div><div class="row"><span class="chip y"><i class="pulse" style="background:#141414"></i>Em operação</span><span class="chip">Início ${fDT(mine.ini)}</span></div>
+  <div class="big" style="margin-top:12px">Empilhadeira ${esc(mine.emp)}</div><div class="elap" data-since="${esc(mine.ini)}">${fmtDur(hrs(mine.ini))}</div>
+  <div class="smet"><div><small>Horímetro inicial</small><b>${n1(mine.horIni)} h</b></div><div><small>Preventiva</small><b style="${p.rest<=0?'color:var(--red)':''}">${p.rest>0?'faltam '+n1(p.rest)+' h':'vencida'}</b></div><div><small>Inspeção</small><b>${mine.anormais&&mine.anormais.length?mine.anormais.length+' observação':'Conforme'}</b></div></div>
+  <div class="row" style="margin-top:18px"><button class="btn y" data-act="fechar" data-id="${esc(mine.id)}">Encerrar expediente · horímetro final</button><button class="btn ghost" data-act="reportar" data-e="${esc(mine.emp)}">Reportar problema</button></div></div>
+  <svg class="fkart" style="width:100%;height:170px;color:var(--ink);--fk:var(--y)"><use href="#fk"/></svg></div>`;return h+badgeRow()+meusRecentes(myCks)}
+ const resp=Object.keys(F.itens).length,stp=!F.emp?1:resp<ITENS.length?2:3;
+ h+=`<div class="stepper">${['Empilhadeira','Inspeção','Assinatura'].map((t,i)=>`<span class="step ${i+1<stp?'done':i+1===stp?'on':''}"><i>${i+1<stp?'✓':i+1}</i>${t}</span>`).join('')}</div>`;
+ h+=`<div class="grid g3">${FROTA.map(e=>{const s=empStatus(e),p=prevInfo(e),dis=s.k!=='ok'||iss.length>0;const pc=p.rest<=0?'var(--red)':p.rest<=25?'var(--yd)':'var(--ink)';
+  const lk=S.ck.filter(k=>k.emp===e).sort((a,b)=>(b.ini||'').localeCompare(a.ini||''))[0];
+  return`<button class="card fk ${s.k}" data-act="pick" data-e="${e}" aria-pressed="${F.emp===e}" ${dis?'disabled':''}><span class="sel" style="color:#141414">${CHK}</span>
+  <div class="top2"><span class="num">${e}</span><span class="chip ${s.chip}">${esc(s.t)}</span></div>
+  <div class="art"><svg class="fkart"><use href="#fk"/></svg></div>
+  <div class="foot">${ring(p.pct,{s:44,w:5,col:pc})}<div><b>${p.rest>0?n1(p.rest)+' h':'Vencida'}</b><br>${p.rest>0?'até a preventiva':'preventiva'}</div><div style="margin-left:auto;text-align:right"><b>${n1(lastHor(e))} h</b><br>horímetro</div></div>
+  <div class="meta">${s.k!=='ok'?esc(s.d):lk?'Último uso: '+esc((lk.opNome||'').split(' ')[0])+' · '+fDT(lk.fim||lk.ini):'Sem uso registrado'}</div></button>`}).join('')}</div>`;
+ if(F.emp&&!iss.length&&empStatus(F.emp).k==='ok')h+=ckForm();
+ return h+badgeRow()+meusRecentes(myCks)}
+function badgeRow(){const b=badges(ME.id);return`<div class="sec"><h3>Conquistas</h3><span>${b.filter(x=>x.ok).length} de ${b.length}</span></div><div class="badges">${b.map(x=>`<div class="bdg ${x.ok?'ok':''}">${ring(Math.min(100,x.v/x.g*100),{s:62,w:6,t:x.ok?'✓':String(x.v),fs:x.ok?24:18,col:x.ok?'var(--y)':'var(--ink)'})}<div><b>${x.n}</b><small>${x.ok?'Meta de '+x.g+' '+x.u+' alcançada':x.v+' de '+x.g+' '+x.u}</small></div></div>`).join('')}</div>`}
+function ckForm(){const e=F.emp,lh=lastHor(e),resp=Object.keys(F.itens).length,an=Object.keys(F.itens).filter(k=>F.itens[k]==='A');const crit=an.some(k=>CRIT.has(k));
+ const low=F.hor!==''&&+F.hor<lh,pct=resp/ITENS.length*100;if(!F.mode)F.mode=innerWidth<820?'guiada':'lista';if(F.gi==null)F.gi=0;
+ let body='';
+ if(F.mode==='guiada'){const gi=F.gi;
+  const seg=`<div class="gprog">${ITENS.map((i,k)=>`<button type="button" class="${F.itens[i[0]]==='A'?'a':F.itens[i[0]]==='N'?'n':''} ${k===gi?'cur':''}" data-act="gjump" data-i="${k}" aria-label="${esc(i[1])}"></button>`).join('')}</div>`;
+  if(gi<ITENS.length){const it=ITENS[gi],v=F.itens[it[0]];
+   body=`<div class="card guide">${seg}<div class="gtop"><span class="chip">${GOF[gi]}</span><span class="meta" style="margin:0">Item ${gi+1} de ${ITENS.length}</span></div>
+   <h3 class="gq">${wbr(it[1])}</h3>${it[2]?'<span class="chip bad">Item crítico · se anormal, a empilhadeira é bloqueada</span>':''}<p class="ghint">${HINT[it[0]]||''}</p>
+   <div class="gbtns"><button class="gb n ${v==='N'?'on':''}" data-act="gans" data-v="N">${CHK}<span>Normal</span></button><button class="gb a ${v==='A'?'on':''}" data-act="gans" data-v="A">${ALR}<span>Anormal</span></button></div>
+   <div class="gnav"><button class="btn sm ghost" data-act="gprev" ${gi===0?'disabled':''}>Anterior</button><span class="meta" style="margin:0">Teclas N e A também funcionam</span><button class="btn sm ghost" data-act="gnext">${gi===ITENS.length-1?'Revisar':'Próximo'}</button></div></div>`}
+  else body=`<div class="card guide">${seg}<div class="gdone ${crit?'bad':an.length?'warn':''}">${crit?ALR:CHK}<div><h3>Inspeção concluída</h3><p>${ITENS.length-an.length} normais · ${an.length} anormal${an.length===1?'':'is'}${resp<ITENS.length?` · ${ITENS.length-resp} sem resposta`:''}. Toque num item para revisar.</p></div></div>
+   <div class="grev">${ITENS.map((i,k)=>{const v=F.itens[i[0]];return`<button type="button" class="dit ${v==='A'?'a':v==='N'?'n':''}" data-act="gjump" data-i="${k}">${v==='A'?ALR:v==='N'?CHK:''}${wbr(i[1])}</button>`}).join('')}</div></div>`}
+ else body=`<div class="groups">${GRUPOS.map(g=>{const k=g[1].filter(i=>F.itens[i[0]]).length;return`<div class="card gcard"><div class="gh"><h4>${g[0]}</h4><span class="chip ${k===g[1].length?'ok':''}">${k}/${g[1].length}</span></div>
+  ${g[1].map(i=>{const v=F.itens[i[0]];return`<div class="item ${v==='A'?'an':v==='N'?'nn':''}"><span>${wbr(i[1])}${i[2]?'<span class="crit">crítico</span>':''}<small class="ih">${HINT[i[0]]||''}</small></span>
+  <div class="seg" role="group" aria-label="${esc(i[1])}"><button class="n" data-act="ans" data-k="${i[0]}" data-v="N" aria-pressed="${v==='N'}">${CHK}N</button><button class="a" data-act="ans" data-k="${i[0]}" data-v="A" aria-pressed="${v==='A'}">${ALR}A</button></div></div>`}).join('')}</div>`}).join('')}</div>`;
+ return`<div id="ckf" style="margin-top:20px"><div class="card ckhead"><div><div class="row" style="justify-content:space-between;align-items:flex-start;margin-bottom:4px"><h3 style="margin:0">Inspeção da empilhadeira ${esc(e)}</h3>
+ <div class="tabs" role="tablist"><button role="tab" data-act="gmode" data-m="guiada" aria-selected="${F.mode==='guiada'}">Guiada</button><button role="tab" data-act="gmode" data-m="lista" aria-selected="${F.mode==='lista'}">Lista</button></div></div>
+ <p class="meta" style="margin:0 0 16px">Item crítico anormal bloqueia o equipamento. ${F.mode==='guiada'?'Um item por vez, com a dica do que verificar.':'Todos os itens de uma vez.'}</p>
+ <div class="fields ckfields"><label class="f">Data<input value="${fD(dISO())}" readonly></label>
+ <label class="f">Turno<select data-f="turno">${['1','2','3'].map(t=>`<option value="${t}" ${(F.turno||autoTurno())===t?'selected':''}>${t}º turno</option>`).join('')}</select></label>
+ <label class="f">Horímetro inicial (h)<input type="number" inputmode="decimal" step="0.1" min="0" data-f="hor" value="${esc(F.hor)}" placeholder="Ex.: ${n1(lh||1000)}"></label></div>
+ <div class="meta">Último horímetro registrado: <b>${n1(lh)} h</b></div>
+ <label class="alert warn" id="confbox" ${low?'':'hidden'} style="display:${low?'flex':'none'};gap:10px;align-items:center;margin:12px 0 0"><input type="checkbox" data-f="conf" ${F.conf?'checked':''} style="width:22px;min-height:22px"> O valor é menor que o último registrado. Confirmo que está correto.</label></div>
+ ${ring(pct,{s:104,w:10,t:resp+'/'+ITENS.length,fs:24,col:crit?'var(--red)':'var(--y)'})}</div>
+ ${body}
+ <div class="card" style="margin-top:16px"><label class="f">Observações${an.length?' (descreva o problema encontrado)':''}<textarea data-f="obs" placeholder="Opcional">${esc(F.obs)}</textarea></label>
+ ${crit?`<div class="alert bad" style="margin:14px 0 0">Item crítico marcado como anormal. A empilhadeira será bloqueada e uma ordem de serviço será aberta. Não utilize o equipamento.</div>`:an.length?`<div class="alert warn" style="margin:14px 0 0">${an.length} item(ns) anormal(is). A empilhadeira será liberada e uma OS corretiva será aberta.</div>`:''}</div>
+ <div class="err" id="ckerr"></div>
+ <div class="ckact"><span class="cnt">${resp}/${ITENS.length} itens<span class="prog ${crit?'bad':'y'}"><i style="width:${pct}%"></i></span></span><button class="btn ${crit?'red':'y'}" data-act="sendck">${crit?'Registrar e bloquear<span class="lg"> empilhadeira</span>':'Assinar<span class="lg"> checklist</span> e iniciar<span class="lg"> operação</span>'}</button><button class="btn ghost" data-act="cancelck">Cancelar</button></div></div>`}
+function gAnswer(v){const it=ITENS[F.gi];if(!it)return;F.itens[it[0]]=v;let nx=-1;for(let k=1;k<=ITENS.length;k++){const j=(F.gi+k)%ITENS.length;if(!F.itens[ITENS[j][0]]){nx=j;break}}F.gi=nx<0?ITENS.length:nx;render()}
+function meusRecentes(l){const r=l.slice().sort((a,b)=>(b.ini||'').localeCompare(a.ini||'')).slice(0,6);if(!r.length)return'';
+ return`<div class="sec"><h3>Minha linha do tempo</h3><span>últimos ${r.length} checklists</span></div><div class="tl2">${r.map(c=>{const an=(c.anormais||[]).length;return`<button class="tli ${c.status==='reprovado'?'bad':an?'warn':c.status==='aberto'?'run':'ok'}" data-act="ckdet" data-id="${esc(c.id)}">
+ <span class="tdot"></span><span class="temp">${esc(c.emp)}</span><span class="ttx"><b>${fD(c.data)} · ${esc(c.turno)}º turno</b><small>${n1(c.horIni)} → ${c.horFim!=null?n1(c.horFim):'…'} h${an?' · '+an+' anomalia'+(an>1?'s':''):''}</small></span>
+ <span class="thr">${c.status==='aberto'?'em uso':n1(horasCk(c))+' h'}</span>${stChip(c)}</button>`}).join('')}</div>`}
+function stChip(c){return c.status==='aberto'?'<span class="chip y">Em uso</span>':c.status==='reprovado'?'<span class="chip bad">Reprovado</span>':c.anormais&&c.anormais.length?'<span class="chip warn">Com anomalia</span>':'<span class="chip ok">Conforme</span>'}
+
+async function sendCk(){const err=m=>{$('#ckerr').textContent=m};const e=F.emp;if(!e)return;
+ if(empStatus(e).k!=='ok')return err('Esta empilhadeira não está disponível.');
+ if(F.hor===''||isNaN(+F.hor)||+F.hor<0)return err('Informe o horímetro inicial.');
+ const falt=ITENS.filter(i=>!F.itens[i[0]]);if(falt.length)return err('Responda todos os itens. Faltam '+falt.length+': '+falt.slice(0,3).map(i=>i[1]).join(', ')+(falt.length>3?'…':''));
+ if(+F.hor<lastHor(e)&&!F.conf)return err('Confirme o horímetro menor que o último registrado.');
+ const an=ITENS.map(i=>i[0]).filter(k=>F.itens[k]==='A'),crit=an.some(k=>CRIT.has(k));
+ if(an.length&&!F.obs.trim())return err('Descreva nas observações o problema encontrado.');
+ const ref=DB.collection('checklists').doc();const t=nowI();
+ const ok=await W(()=>ref.set({emp:e,data:dISO(),turno:F.turno||autoTurno(),opId:ME.id,opNome:myName(),horIni:+F.hor,horFim:null,itens:{...F.itens},anormais:an,obs:F.obs.trim(),status:crit?'reprovado':'aberto',ini:t,fim:crit?t:null}));
+ if(!ok)return;
+ if(an.length)await W(()=>DB.collection('os').doc().set({emp:e,tipo:'Corretiva',origem:'Checklist',ckId:ref.id,itens:an,desc:F.obs.trim(),status:'Aberta',aberta:t,critica:crit,abertaPor:myName(),hor:+F.hor}));
+ Object.assign(F,{emp:null,turno:'',hor:'',itens:{},obs:'',conf:false});
+ if(crit)modal(`<h3>Empilhadeira ${esc(e)} bloqueada</h3><p>O checklist foi registrado e a ordem de serviço foi aberta. Não utilize o equipamento e comunique o supervisor imediatamente.</p><div class="mact"><button class="btn" data-m="close">Entendi</button></div>`);
+ else toast('Checklist assinado. Boa operação!');render();scrollTo({top:0,behavior:'smooth'})}
+
+/* ---------- modais ---------- */
+let MSUB=null;
+function modal(html,onSub,cls){$('#mbox').className='mbox'+(cls?' '+cls:'');$('#mbox').innerHTML=html;$('#modal').hidden=false;MSUB=onSub||null;const f=$('#mbox').querySelector('input:not([type=hidden]):not([readonly]),textarea,select');if(f)setTimeout(()=>f.focus(),30)}
+function closeM(){$('#modal').hidden=true;$('#mbox').innerHTML='';MSUB=null;if(pending)render()}
+$('#modal').addEventListener('click',e=>{if(e.target.id==='modal'||e.target.closest('[data-m=close]'))closeM()});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#modal').hidden)closeM()});
+$('#mbox').addEventListener('submit',async e=>{e.preventDefault();if(!MSUB)return;const fd=Object.fromEntries(new FormData(e.target));const b=e.target.querySelector('[type=submit]');if(b)b.disabled=true;
+ const r=await MSUB(fd,e.target);if(r===false){if(b)b.disabled=false}else closeM()});
+const mErr=m=>{const x=$('#mbox .err');if(x)x.textContent=m;return false};
+
+function mFechar(id){const c=S.ck.find(k=>k.id===id);if(!c)return;
+ modal(`<form><h3>Encerrar expediente · Empilhadeira ${esc(c.emp)}</h3><p class="meta">Operador <b>${esc(c.opNome)}</b> · início ${fDT(c.ini)} · horímetro inicial <b>${n1(c.horIni)} h</b></p>
+ <label class="f">Horímetro final (h)<input name="h" type="number" step="0.1" inputmode="decimal" required min="${esc(c.horIni)}"></label>
+ <label class="f" style="margin-top:12px">Observação de encerramento<textarea name="o" placeholder="Opcional"></textarea></label><div class="err"></div>
+ <div class="mact"><button type="button" class="btn ghost" data-m="close">Cancelar</button><button class="btn y" type="submit">Encerrar</button></div></form>`,async fd=>{
+ const h=+fd.h;if(isNaN(h)||fd.h==='')return mErr('Informe o horímetro final.');if(h<+c.horIni)return mErr('O horímetro final não pode ser menor que o inicial ('+n1(c.horIni)+' h).');
+ if(h-+c.horIni>24)return mErr('Diferença maior que 24 h. Verifique o valor digitado.');
+ const ok=await W(()=>DB.doc('checklists/'+id).update({horFim:h,fim:nowI(),status:'fechado',obsFim:(fd.o||'').trim(),fechadoPor:myName()}),'Expediente encerrado: '+n1(h-c.horIni)+' h operadas.');if(!ok)return false;
+ setTimeout(()=>ensurePrev(c.emp),300)})}
+function mReportar(e){modal(`<form><h3>Abrir ordem de serviço</h3><div class="fields">
+ <label class="f">Empilhadeira<select name="e">${FROTA.map(x=>`<option ${x===e?'selected':''}>${x}</option>`).join('')}</select></label>
+ <label class="f">Tipo<select name="t"><option>Corretiva</option>${isMgr()?'<option>Preventiva</option>':''}</select></label></div>
+ <label class="f" style="margin-top:12px">Descrição do problema<textarea name="d" required></textarea></label>
+ <label class="row" style="margin-top:12px;font-weight:600"><input type="checkbox" name="c" style="width:22px;min-height:22px"> Problema crítico: bloquear a empilhadeira</label><div class="err"></div>
+ <div class="mact"><button type="button" class="btn ghost" data-m="close">Cancelar</button><button class="btn y" type="submit">Abrir OS</button></div></form>`,async fd=>{
+ if(!(fd.d||'').trim())return mErr('Descreva o problema.');
+ return W(()=>DB.collection('os').doc().set({emp:fd.e,tipo:fd.t,origem:'Manual',itens:[],desc:fd.d.trim(),status:'Aberta',aberta:nowI(),critica:!!fd.c,abertaPor:myName(),hor:lastHor(fd.e)}),'Ordem de serviço aberta.').then(r=>r||false)})}
+
+/* ---------- indicadores ---------- */
+function kpis(days,off=0){const t=dISO(),to=addD(t,-off),from=addD(to,-(days-1)),pStart=new Date(from+'T00:00:00'),pEnd=off?new Date(to+'T23:59:59.999'):new Date(),pH=Math.max(1,(pEnd-pStart)/36e5),sI=pStart.toISOString(),eI=pEnd.toISOString();
+ const cks=S.ck.filter(c=>c.data>=from&&c.data<=to);const H=cks.reduce((s,c)=>s+horasCk(c),0);
+ const byE={},byD={},byOp={},items={},itemsE={};FROTA.forEach(e=>byE[e]=0);
+ for(const c of cks){const h=horasCk(c);byE[c.emp]=(byE[c.emp]||0)+h;const dd=byD[c.data]=byD[c.data]||{};dd[c.emp]=(dd[c.emp]||0)+h;
+  const o=byOp[c.opId]=byOp[c.opId]||{id:c.opId,nome:c.opNome,h:0,n:0,conf:0};o.h+=h;o.n++;if(!(c.anormais||[]).length)o.conf++;o.nome=c.opNome||o.nome;
+  for(const k of c.anormais||[]){items[k]=(items[k]||0)+1;const ie=itemsE[k]=itemsE[k]||{};ie[c.emp]=(ie[c.emp]||0)+1}}
+ const fin=cks.filter(c=>c.status!=='aberto');const conf=fin.length?fin.filter(c=>!(c.anormais||[]).length).length/fin.length:null;
+ const down={};FROTA.forEach(e=>down[e]=0);
+ for(const o of S.os){const st=o.critica?o.aberta:(o.inicio||null);if(!st||down[o.emp]==null)continue;const a=Math.max(+new Date(st),+pStart),b=Math.min(o.concluida?+new Date(o.concluida):Date.now(),+pEnd);if(b>a)down[o.emp]+=(b-a)/36e5}
+ const disp={};FROTA.forEach(e=>disp[e]=Math.max(0,1-down[e]/pH));const dispM=FROTA.reduce((s,e)=>s+disp[e],0)/FROTA.length;
+ const corr=S.os.filter(o=>o.tipo==='Corretiva'&&o.aberta>=sI&&o.aberta<=eI);const done=corr.filter(o=>o.concluida);
+ const mttr=done.length?done.reduce((s,o)=>s+hrs(o.aberta,o.concluida),0)/done.length:null;const mtbf=corr.length?H/corr.length:null;
+ const custo=S.os.filter(o=>o.concluida&&o.concluida>=sI&&o.concluida<=eI).reduce((s,o)=>s+(+o.custo||0),0);
+ const dArr=[];for(let i=0;i<days;i++)dArr.push(addD(from,i));
+ const sH=dArr.map(d=>FROTA.reduce((s,e)=>s+((byD[d]||{})[e]||0),0)),sN=dArr.map(d=>cks.filter(c=>c.data===d).length);
+ let lc=100;const sC=dArr.map(d=>{const l=cks.filter(c=>c.data===d&&c.status!=='aberto');if(l.length)lc=l.filter(c=>!(c.anormais||[]).length).length/l.length*100;return lc});
+ const sO=dArr.map(d=>corr.filter(o=>dISO(new Date(o.aberta))===d).length);
+ return{from,to,cks,H,byE,byD,byOp,items,itemsE,conf,disp,dispM,mttr,mtbf,corr,custo,dArr,sH,sN,sC,sO,
+  openOS:S.os.filter(o=>o.status!=='Concluída').length,semFim:S.ck.filter(c=>c.status==='aberto'&&hrs(c.ini)>14)}}
+function health(K){const prevOk=FROTA.filter(e=>prevInfo(e).rest>0).length/FROTA.length;const sc=Math.round(40*K.dispM+35*(K.conf??1)+25*prevOk);
+ return{sc,prevOk,tier:sc>=90?'Excelente':sc>=75?'Boa':sc>=60?'Atenção':'Crítica'}}
+const brl=v=>'R$ '+Math.round(v||0).toLocaleString('pt-BR');
+const kpi=(l,v,s,d='',sp='',k='')=>`<div class="card kpi ${k?'clk':''}" ${k?`data-act="kpiz" data-k="${k}" role="button" tabindex="0" aria-label="Ver gráfico de ${l}"`:''}>${k?'<span class="kx">Ver gráfico</span>':''}<div class="l">${l}</div><div class="v">${esc(v)}</div><div class="s">${esc(s)}</div>${d}${sp}</div>`;
+const CH={mode:'linhas',hide:new Set()};let HD=null,HRO=null;
+const ECOLHEX={'24':'#ffc400','25':null,'26':'#8a9aa8'};
+function smoothP(p,top,bot){if(p.length<2)return p.length?`M${p[0][0]},${p[0][1]}`:'';const cl=y=>Math.max(top,Math.min(bot,y));let d=`M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}`;
+ for(let i=0;i<p.length-1;i++){const a=p[i-1]||p[i],b=p[i],c=p[i+1],e=p[i+2]||c,t=.17;d+=` C${(b[0]+(c[0]-a[0])*t).toFixed(1)},${cl(b[1]+(c[1]-a[1])*t).toFixed(1)} ${(c[0]-(e[0]-b[0])*t).toFixed(1)},${cl(c[1]-(e[1]-b[1])*t).toFixed(1)} ${c[0].toFixed(1)},${c[1].toFixed(1)}`}return d}
+function hCard(K){const days=K.dArr,ser={};FROTA.forEach(e=>ser[e]=days.map(d=>(K.byD[d]||{})[e]||0));const tot=days.map((d,i)=>FROTA.reduce((s,e)=>s+ser[e][i],0));
+ HD={days,ser,tot};const nz=tot.map((v,i)=>[v,i]).filter(x=>x[0]>0);const best=nz.length?nz.reduce((a,b)=>b[0]>a[0]?b:a):null,worst=nz.length?nz.reduce((a,b)=>b[0]<a[0]?b:a):null;
+ const l7=tot.slice(-7).reduce((a,b)=>a+b,0)/7,p7=tot.slice(-14,-7).reduce((a,b)=>a+b,0)/7,tr=p7?Math.round((l7-p7)/p7*100):null;const avg=tot.reduce((a,b)=>a+b,0)/(nz.length||1);
+ return`<div class="card hcard"><div class="hhead"><div><h3 style="margin:0">Ritmo de operação</h3><p class="meta" style="margin:4px 0 0">Horas operadas por dia trabalhado · toque ou passe o mouse no gráfico</p></div>
+ <div class="tabs" role="tablist">${[['linhas','Por empilhadeira','Linhas'],['total','Total da frota','Total'],['calor','Mapa de calor','Calor']].map(m=>`<button role="tab" data-act="chm" data-m="${m[0]}" aria-selected="${CH.mode===m[0]}"><em class="tl">${m[1]}</em><em class="ts">${m[2]}</em></button>`).join('')}</div></div>
+ ${CH.mode!=='calor'?`<div class="hleg">${FROTA.map(e=>`<button class="hl" data-act="chs" data-e="${e}" aria-pressed="${!CH.hide.has(e)}" ${CH.mode==='total'?'disabled':''}><i style="background:${ECOL[e]}"></i>Empilhadeira ${e}<b>${n1(ser[e].reduce((a,b)=>a+b,0))} h</b></button>`).join('')}</div>`:''}
+ <div class="fig hfig ${CH.mode==='calor'?'calor':''}" id="hchart"><svg id="hsvg" role="img" aria-label="Horas operadas por dia"></svg><div class="htip" id="htip" hidden></div></div>
+ <div class="hsum"><div><small>Média por dia operado</small><b>${n1(avg)} h</b></div><div><small>Melhor dia</small><b>${best?n1(best[0])+' h':'—'}</b><span>${best?fD(days[best[1]]).slice(0,5):''}</span></div>
+ <div><small>Dia mais fraco</small><b>${worst?n1(worst[0])+' h':'—'}</b><span>${worst?fD(days[worst[1]]).slice(0,5):''}</span></div>
+ <div><small>Últimos 7 dias</small><b>${tr==null?'—':(tr>0?'▲ ':tr<0?'▼ ':'')+Math.abs(tr)+'%'}</b><span>vs 7 dias anteriores</span></div></div></div>`}
+function drawH(){const el=$('#hchart'),sv=$('#hsvg');if(!el||!sv||!HD)return;const W=el.clientWidth,H=el.clientHeight;if(!W||!H)return;const {days,ser,tot}=HD,n=days.length,sm=W<520;
+ const L=sm?30:38,R=12,T=14,B=26,iw=W-L-R,ih=H-T-B,X=i=>L+(n<2?iw/2:i*iw/(n-1));const lab=i=>days[i].slice(8,10)+'/'+days[i].slice(5,7);const step=Math.ceil(n/(sm?5:9));
+ let s='';
+ if(CH.mode==='calor'){const cw=iw/n,rh=Math.max(14,Math.min(46,(H-T-56)/FROTA.length-3)),mx=Math.max(1,...FROTA.flatMap(e=>ser[e]));
+  FROTA.forEach((e,r)=>{const y=T+r*(rh+3);s+=`<text x="${L-8}" y="${y+rh/2+4}" text-anchor="end" class="ax b">${e}</text>`;
+   ser[e].forEach((v,i)=>{const a=v/mx;s+=`<rect x="${(L+i*cw+1).toFixed(1)}" y="${y}" width="${Math.max(1,cw-2).toFixed(1)}" height="${rh.toFixed(1)}" rx="${Math.min(5,cw/3).toFixed(1)}" fill="${v?'#ffc400':'var(--track)'}" fill-opacity="${v?(.18+a*.82).toFixed(2):1}"/>`})});
+  const gy=T+FROTA.length*(rh+3)+12;for(let i=0;i<n;i+=step)s+=`<text x="${(L+(i+.5)*cw).toFixed(1)}" y="${gy}" text-anchor="middle" class="ax">${lab(i)}</text>`;
+  const yb=gy+26;s+=`<text x="${L}" y="${Math.min(H-24,yb)}" class="ax">Menos</text>${[.2,.45,.7,1].map((a,k)=>`<rect x="${L+46+k*20}" y="${Math.min(H-24,yb)-10}" width="16" height="12" rx="3" fill="#ffc400" fill-opacity="${a}"/>`).join('')}<text x="${L+132}" y="${Math.min(H-24,yb)}" class="ax">Mais</text>`;
+  sv.setAttribute('viewBox',`0 0 ${W} ${H}`);sv.innerHTML=s;return}
+ let idx=days.map((_,i)=>i).filter(i=>tot[i]>0);if(idx.length<2)idx=days.map((_,i)=>i);const m=idx.length,XX=k=>L+(m<2?iw/2:k*iw/(m-1)),stp=Math.ceil(m/(sm?5:9));
+ const vis=CH.mode==='total'?[]:FROTA.filter(e=>!CH.hide.has(e));const mxv=Math.max(1,...(CH.mode==='total'?tot:vis.flatMap(e=>ser[e])));const top=Math.max(5,Math.ceil(mxv*1.1/5)*5);const Y=v=>T+ih-(v/top)*ih;
+ s+=`<defs>${FROTA.map(e=>`<linearGradient id="g${e}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${ECOL[e]};stop-opacity:.32"/><stop offset="1" style="stop-color:${ECOL[e]};stop-opacity:0"/></linearGradient>`).join('')}<linearGradient id="gt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc400" stop-opacity=".55"/><stop offset="1" stop-color="#ffc400" stop-opacity="0"/></linearGradient></defs>`;
+ [0,.25,.5,.75,1].forEach(f=>{const y=Y(top*f);s+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" class="gl2"/>${f%.5===0?`<text x="${L-8}" y="${y+4}" text-anchor="end" class="ax">${n1(top*f)}</text>`:''}`});
+ for(let k=0;k<m;k+=stp)s+=`<text x="${XX(k)}" y="${H-6}" text-anchor="middle" class="ax">${lab(idx[k])}</text>`;
+ if(CH.mode==='total'){const p=idx.map((i,k)=>[XX(k),Y(tot[i])]),d=smoothP(p,T,T+ih),nzv=tot.filter(v=>v>0),av=nzv.reduce((a,b)=>a+b,0)/(nzv.length||1);
+  s+=`<path d="${d} L${XX(m-1)},${T+ih} L${XX(0)},${T+ih}Z" fill="url(#gt)"/><path d="${d}" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round"/>
+  <line x1="${L}" x2="${W-R}" y1="${Y(av)}" y2="${Y(av)}" class="avg"/><text x="${W-R}" y="${Y(av)-6}" text-anchor="end" class="ax b lbl3">média ${n1(av)} h/dia</text>`;
+  const li=idx[m-1];s+=`<circle cx="${XX(m-1)}" cy="${Y(tot[li])}" r="5" fill="#ffc400" stroke="var(--ink)" stroke-width="2"/>`}
+ else vis.forEach(e=>{const p=idx.map((i,k)=>[XX(k),Y(ser[e][i])]),d=smoothP(p,T,T+ih);s+=`<path d="${d} L${XX(m-1)},${T+ih} L${XX(0)},${T+ih}Z" fill="url(#g${e})"/><path d="${d}" fill="none" stroke="${ECOL[e]}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${XX(m-1)}" cy="${Y(ser[e][idx[m-1]])}" r="4.5" fill="${ECOL[e]}" stroke="var(--sf)" stroke-width="2"/>`});
+ s+=`<g id="hcur" style="display:none"><line id="hcl" y1="${T}" y2="${T+ih}" class="cur"/>${(CH.mode==='total'?['t']:vis).map(e=>`<circle id="hc${e}" r="5.5" fill="${e==='t'?'#ffc400':ECOL[e]}" stroke="var(--sf)" stroke-width="2.5"/>`).join('')}</g>`;
+ sv.setAttribute('viewBox',`0 0 ${W} ${H}`);sv.innerHTML=s;HD.geo={X:XX,Y,L,iw,n:m,vis,idx}}
+function hMove(ev){if(!HD||!HD.geo||CH.mode==='calor')return;const el=$('#hchart'),r=el.getBoundingClientRect(),g=HD.geo;const x=(ev.touches?ev.touches[0].clientX:ev.clientX)-r.left;
+ const k=Math.max(0,Math.min(g.n-1,Math.round((x-g.L)/(g.iw/(Math.max(1,g.n-1)))))),i=g.idx[k];const cx=g.X(k);const cur=$('#hcur');if(!cur)return;cur.style.display='';$('#hcl').setAttribute('x1',cx);$('#hcl').setAttribute('x2',cx);
+ if(CH.mode==='total'){const c=$('#hct');c.setAttribute('cx',cx);c.setAttribute('cy',g.Y(HD.tot[i]))}else g.vis.forEach(e=>{const c=$('#hc'+e);c.setAttribute('cx',cx);c.setAttribute('cy',g.Y(HD.ser[e][i]))});
+ const tip=$('#htip');const d=HD.days[i];const dw=new Date(d+'T12:00:00').toLocaleDateString('pt-BR',{weekday:'short'});
+ tip.innerHTML=`<b>${dw} ${d.slice(8,10)}/${d.slice(5,7)}</b>${FROTA.filter(e=>CH.mode==='total'||g.vis.includes(e)).map(e=>`<div><i style="background:${ECOL[e]}"></i>Empilhadeira ${e}<span>${n1(HD.ser[e][i])} h</span></div>`).join('')}<div class="tt"><i></i>Total<span>${n1(HD.tot[i])} h</span></div>`;
+ tip.hidden=false;const tw=tip.offsetWidth;tip.style.left=Math.max(4,Math.min(r.width-tw-4,cx+(cx>r.width/2?-tw-14:14)))+'px'}
+function hLeave(){const c=$('#hcur');if(c)c.style.display='none';const t=$('#htip');if(t)t.hidden=true}
+function setupH(){const el=$('#hchart');if(HRO){HRO.disconnect();HRO=null}if(!el)return;if(typeof ResizeObserver!=='undefined'){HRO=new ResizeObserver(()=>drawH());HRO.observe(el)}else addEventListener('resize',drawH);drawH();
+ el.addEventListener('pointermove',hMove);el.addEventListener('pointerleave',hLeave);el.addEventListener('touchmove',hMove,{passive:true});el.addEventListener('touchend',()=>setTimeout(hLeave,1800))}
+/* ---------- motor de gráficos interativos ---------- */
+const CHARTS={};let CRO=null;const IN={tab:'geral'};
+const niceN=v=>{if(v<=0)return 1;const p=Math.pow(10,Math.floor(Math.log10(v))),m=v/p;return(m<=1?1:m<=2?2:m<=2.5?2.5:m<=5?5:10)*p};
+function cbox(id,h){return`<div class="fig cbox" id="${id}" style="height:${h||260}px"><svg aria-hidden="true"></svg><div class="htip" hidden></div></div>`}
+function setupCharts(){if(CRO)CRO.disconnect();CRO=typeof ResizeObserver!=='undefined'?new ResizeObserver(es=>es.forEach(en=>drawChart(en.target.id))):null;
+ Object.keys(CHARTS).forEach(id=>{const el=document.getElementById(id);if(!el){delete CHARTS[id];return}if(CRO)CRO.observe(el);drawChart(id);
+  if(!el.dataset.b){el.dataset.b='1';el.addEventListener('pointermove',e=>cHover(id,e));el.addEventListener('pointerleave',()=>cLeave(id));el.addEventListener('touchend',()=>setTimeout(()=>cLeave(id),1800))}})}
+function drawChart(id){const c=CHARTS[id],el=document.getElementById(id);if(!c||!el)return;const sv=el.querySelector('svg'),W=el.clientWidth,H=el.clientHeight;if(!W||!H)return;
+ const sm=W<520,f=c.fmt||(v=>n1(v)),L=(c.padL||46)-(sm?10:0),R=14,T=16,B=c.type==='scatter'?40:30,iw=W-L-R,ih=H-T-B;let s='';
+ if(c.type==='scatter'){const P=c.points||[];const xm=niceN(Math.max(1,...P.map(p=>p.x))*1.1),y0=c.yMin??0,y1=c.yMax??100;const X=v=>L+v/xm*iw,Y=v=>T+ih-(v-y0)/(y1-y0)*ih;const rm=Math.max(1,...P.map(p=>p.r));
+  for(let k=0;k<=4;k++){const v=y0+(y1-y0)*k/4,y=Y(v);s+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" class="gl2"/><text x="${L-8}" y="${y+4}" text-anchor="end" class="ax">${Math.round(v)}%</text>`}
+  for(let k=0;k<=4;k++){const v=xm*k/4;s+=`<text x="${X(v)}" y="${T+ih+16}" text-anchor="middle" class="ax">${Math.round(v)} h</text>`}
+  if(c.yRef!=null){const y=Y(c.yRef);s+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" class="avg"/><text x="${W-R}" y="${y-6}" text-anchor="end" class="ax b lbl3">meta ${c.yRef}%</text>`}
+  const ax=P.length?P.reduce((a,p)=>a+p.x,0)/P.length:0;if(P.length){const x=X(ax);s+=`<line x1="${x}" x2="${x}" y1="${T}" y2="${T+ih}" class="avg"/><text x="${x+6}" y="${T+10}" class="ax b lbl3">média de horas</text>`}
+  s+=`<text x="${L+iw/2}" y="${H-2}" text-anchor="middle" class="ax">${esc(c.xl||'')}</text>`;
+  const g=P.map(p=>{const r=sm?6+(p.r/rm)*10:8+(p.r/rm)*14;return{x:X(p.x),y:Y(Math.max(y0,p.y)),r,p}});
+  g.sort((a,b)=>b.r-a.r).forEach(q=>{const ok=q.p.y>=(c.yRef??0);s+=`<circle cx="${q.x}" cy="${q.y}" r="${q.r}" fill="${ok?'#ffc400':'#ff5a6e'}" fill-opacity=".85" stroke="var(--sf)" stroke-width="2"/>${q.r>=13?`<text x="${q.x}" y="${q.y+4}" text-anchor="middle" class="pt">${esc(ini(q.p.name))}</text>`:''}`});
+  s+='<g class="hov"></g>';c._g={type:'scatter',pts:g};sv.setAttribute('viewBox',`0 0 ${W} ${H}`);sv.innerHTML=s;return}
+ const lab=c.labels,n=lab.length,ser=c.series;const tots=lab.map((_,i)=>ser.reduce((a,x)=>a+(+x.data[i]||0),0));const mx=c.stacked?Math.max(...tots,0):Math.max(0,...ser.flatMap(x=>x.data.map(Number)));
+ const top=c.yMax||niceN(Math.max(mx,0.0001)*1.12),Y=v=>T+ih-(v/top)*ih;
+ [0,.25,.5,.75,1].forEach(fr=>{const y=Y(top*fr);s+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" class="gl2"/>${fr%.5===0?`<text x="${L-8}" y="${y+4}" text-anchor="end" class="ax">${esc(f(top*fr,true))}</text>`:''}`});
+ if(c.type==='line'){const X=i=>L+(n<2?iw/2:i*iw/(n-1)),step=Math.ceil(n/(sm?5:10));for(let i=0;i<n;i+=step)s+=`<text x="${X(i)}" y="${H-8}" text-anchor="middle" class="ax">${esc(lab[i])}</text>`;
+  s+=`<defs>${ser.map((x,k)=>`<linearGradient id="${id}g${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${x.color};stop-opacity:.3"/><stop offset="1" style="stop-color:${x.color};stop-opacity:0"/></linearGradient>`).join('')}</defs>`;
+  ser.forEach((x,k)=>{const p=x.data.map((v,i)=>[X(i),Y(+v||0)]),d=c.straight?'M'+p.map(q=>q[0].toFixed(1)+','+q[1].toFixed(1)).join(' L'):smoothP(p,T,T+ih);if(x.area)s+=`<path d="${d} L${X(n-1)},${T+ih} L${X(0)},${T+ih}Z" fill="url(#${id}g${k})"/>`;
+   s+=`<path d="${c.straight?'M'+p.map(q=>q[0].toFixed(1)+','+q[1].toFixed(1)).join(' L'):d}" fill="none" stroke="${x.color}" stroke-width="${x.dash?2:2.6}" ${x.dash?'stroke-dasharray="6 5" opacity=".7"':''} stroke-linejoin="round" stroke-linecap="round"/>`;if(!x.dash&&n)s+=`<circle cx="${X(n-1)}" cy="${Y(+x.data[n-1]||0)}" r="4.5" fill="${x.color}" stroke="var(--sf)" stroke-width="2"/>`});
+  c._g={type:'line',L,iw,T,ih,n,X,Y}}
+ else{const band=iw/Math.max(1,n),gw=band*(n>20?.8:.62),X=i=>L+i*band+band/2,step=n>12?Math.ceil(n/(sm?6:12)):1;
+  lab.forEach((t,i)=>{if(i%step===0)s+=`<text x="${X(i)}" y="${H-8}" text-anchor="middle" class="ax">${esc(t)}</text>`});
+  const hi=c.hiMax?tots.indexOf(Math.max(...tots)):-1;
+  lab.forEach((_,i)=>{if(c.stacked){let acc=0;ser.forEach((x,k)=>{const v=+x.data[i]||0;if(!v)return;const y=Y(acc+v),h=Y(acc)-y;acc+=v;s+=`<rect x="${X(i)-gw/2}" y="${y}" width="${gw}" height="${Math.max(0,h)}" rx="${k===ser.length-1||true?3:0}" fill="${x.color}"/>`})}
+   else{const bw=gw/ser.length;ser.forEach((x,k)=>{const v=+x.data[i]||0,y=Y(v);s+=`<rect x="${X(i)-gw/2+k*bw+1}" y="${y}" width="${Math.max(1,bw-2)}" height="${Math.max(0,T+ih-y)}" rx="5" fill="${i===hi?(c.hiColor||'#ffc400'):x.color}" ${hi>=0&&i!==hi?'fill-opacity=".55"':''}/>`})}
+   if(c.valLabels&&!sm&&tots[i]>0)s+=`<text x="${X(i)}" y="${Y(tots[i])-7}" text-anchor="middle" class="ax b">${esc(f(tots[i]))}</text>`});
+  c._g={type:'bar',L,iw,T,ih,n,X,band,Y}}
+ s+='<g class="hov"></g>';sv.setAttribute('viewBox',`0 0 ${W} ${H}`);sv.innerHTML=s}
+function cHover(id,e){const c=CHARTS[id],el=document.getElementById(id);if(!c||!c._g||!el)return;const r=el.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,g=c._g,hv=el.querySelector('.hov'),tip=el.querySelector('.htip');const f=c.fmt||(v=>n1(v));
+ let html='',cx=x;
+ if(g.type==='scatter'){let best=null,bd=1e9;for(const q of g.pts){const d=Math.hypot(q.x-x,q.y-y);if(d<bd){bd=d;best=q}}if(!best||bd>Math.max(44,best.r+16)){cLeave(id);return}
+  hv.innerHTML=`<circle cx="${best.x}" cy="${best.y}" r="${best.r+5}" fill="none" stroke="var(--ink)" stroke-width="2"/>`;cx=best.x;html=`<b>${esc(best.p.name)}</b>${(c.tip?c.tip(best.p):[]).map(t=>`<div>${t[0]}<span>${t[1]}</span></div>`).join('')}`}
+ else{const i=g.type==='line'?Math.max(0,Math.min(g.n-1,Math.round((x-g.L)/(g.iw/Math.max(1,g.n-1))))):Math.max(0,Math.min(g.n-1,Math.floor((x-g.L)/g.band)));cx=g.X(i);
+  hv.innerHTML=g.type==='line'?`<line x1="${cx}" x2="${cx}" y1="${g.T}" y2="${g.T+g.ih}" class="cur"/>${c.series.filter(s=>!s.dash).map(s=>`<circle cx="${cx}" cy="${g.Y(+s.data[i]||0)}" r="5.5" fill="${s.color}" stroke="var(--sf)" stroke-width="2.5"/>`).join('')}`:`<rect x="${g.X(i)-g.band/2}" y="${g.T}" width="${g.band}" height="${g.ih}" class="bandh"/>`;
+  const tot=c.series.reduce((a,s)=>a+(+s.data[i]||0),0);
+  html=`<b>${esc(c.tipTitle?c.tipTitle(i):c.labels[i])}</b>${c.series.map(s=>`<div><i style="background:${s.color}"></i>${esc(s.name)}<span>${esc(f(+s.data[i]||0))}${c.unit||''}</span></div>`).join('')}${c.total&&c.series.length>1?`<div class="tt"><i></i>Total<span>${esc(f(tot))}${c.unit||''}</span></div>`:''}`}
+ tip.innerHTML=html;tip.hidden=false;const tw=tip.offsetWidth;tip.style.left=Math.max(4,Math.min(r.width-tw-4,cx+(cx>r.width/2?-tw-16:16)))+'px'}
+function cLeave(id){const el=document.getElementById(id);if(!el)return;const h=el.querySelector('.hov');if(h)h.innerHTML='';const t=el.querySelector('.htip');if(t)t.hidden=true}
+
+/* ---------- KPI em destaque ---------- */
+const KZ={sH:['Horas operadas','h',v=>n1(v),'var(--yd)'],sN:['Checklists realizados','',v=>String(Math.round(v)),'var(--ink)'],sC:['Conformidade dos checklists','%',v=>Math.round(v)+'',' var(--ok)'],sO:['OS corretivas abertas','',v=>String(Math.round(v)),'var(--red)']};
+function kpiModal(k){const z=KZ[k];if(!z)return;const K=kpis(PER),P=kpis(PER,PER);const lab=K.dArr.map(d=>d.slice(8,10)+'/'+d.slice(5,7));const cur=K[k],prev=P[k];
+ const tot=cur.reduce((a,b)=>a+b,0),ptot=prev.reduce((a,b)=>a+b,0),avg=tot/cur.length,mxv=Math.max(...cur),mi=cur.indexOf(mxv);const isC=k==='sC';
+ CHARTS.kz={type:k==='sC'?'line':'bar',labels:lab,series:[{name:'Período atual',color:z[3].trim(),area:true,data:cur},{name:'Período anterior',color:'var(--mut)',dash:true,data:prev}],unit:z[1]?(' '+z[1]).replace(' %','%'):'',fmt:z[2],
+  tipTitle:i=>{const d=K.dArr[i];return new Date(d+'T12:00:00').toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit'})}};
+ if(CHARTS.kz.type==='bar')CHARTS.kz.series=[CHARTS.kz.series[0]];
+ modal(`<h3>${z[0]}</h3><p class="meta" style="margin-top:-6px">${fD(K.from)} a ${fD(K.to)} · comparado aos ${PER} dias anteriores</p>
+ <div class="kzs"><div><small>${isC?'Média do período':'Total do período'}</small><b>${isC?Math.round(avg)+'%':z[2](tot)+(z[1]&&!isC?' '+z[1]:'')}</b></div><div><small>Período anterior</small><b>${isC?Math.round(ptot/prev.length)+'%':z[2](ptot)+(z[1]&&!isC?' '+z[1]:'')}</b></div>
+ <div><small>Média por dia</small><b>${z[2](avg)}${z[1]==='%'?'%':z[1]?' '+z[1]:''}</b></div><div><small>Pico</small><b>${z[2](mxv)}${z[1]==='%'?'%':z[1]?' '+z[1]:''}</b><span>${fD(K.dArr[mi]).slice(0,5)}</span></div></div>
+ ${cbox('kz',300)}<div class="mact"><button class="btn ghost" data-m="close">Fechar</button></div>`,null,'wide');setTimeout(setupCharts,30)}
+
+/* ---------- produtividade ---------- */
+function vProd(K){const wd=K.dArr.filter(d=>new Date(d+'T12:00:00').getDay()!==0).length,cap=wd*16;const util={};FROTA.forEach(e=>util[e]=cap?Math.min(1,K.byE[e]/cap):0);const uF=cap?Math.min(1,K.H/(cap*FROTA.length)):0;
+ const tur=['1','2','3'],byT={};tur.forEach(x=>byT[x]={h:{},n:0,dur:0,nf:0,del:[]});
+ for(const c of K.cks){const T=byT[c.turno]||byT['1'];T.h[c.emp]=(T.h[c.emp]||0)+horasCk(c);T.n++;
+  if(c.ini){const d=new Date(c.ini),st=c.turno==='2'?14:c.turno==='3'?22:6;let m=d.getHours()*60+d.getMinutes()-st*60;if(c.turno==='3'&&m<-600)m+=1440;T.del.push(m)}
+  if(c.fim&&c.status==='fechado'){T.dur+=hrs(c.ini,c.fim);T.nf++}}
+ CHARTS.ct={type:'bar',labels:['1º turno','2º turno','3º turno'],series:FROTA.map(e=>({name:'Empilhadeira '+e,color:ECOL[e],data:tur.map(x=>byT[x].h[e]||0)})),unit:' h',stacked:true,valLabels:true,total:true};
+ const WN=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'],ord=[1,2,3,4,5,6,0],sumW={},cntW={};K.dArr.forEach(d=>{const w=new Date(d+'T12:00:00').getDay();cntW[w]=(cntW[w]||0)+1;sumW[w]=(sumW[w]||0)+FROTA.reduce((a,e)=>a+((K.byD[d]||{})[e]||0),0)});
+ const wv=ord.map(w=>cntW[w]?sumW[w]/cntW[w]:0);
+ CHARTS.cw={type:'bar',labels:ord.map(w=>WN[w]),series:[{name:'Média por dia',color:'var(--e25)',data:wv}],unit:' h',hiMax:true,valLabels:true,tipTitle:i=>['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'][i]};
+ const ops=Object.values(K.byOp).filter(o=>o.n);
+ CHARTS.cm={type:'scatter',points:ops.map(o=>({x:o.h,y:o.conf/o.n*100,r:o.n,name:o.nome||'Operador',o})),xl:'Horas operadas no período',yMin:Math.min(60,Math.floor(Math.min(100,...ops.map(o=>o.conf/o.n*100))/10)*10),yMax:100,yRef:90,
+  tip:p=>[['Horas operadas',n1(p.x)+' h'],['Checklists',p.r],['Conformes',Math.round(p.y)+'%'],['Média por expediente',n1(p.x/p.r)+' h']]};
+ const pont=tur.filter(x=>byT[x].del.length).map(x=>{const d=byT[x].del,av=d.reduce((a,b)=>a+b,0)/d.length,ok=d.filter(m=>m<=30).length/d.length;return{x,av,ok,n:d.length,dur:byT[x].nf?byT[x].dur/byT[x].nf:null}});
+ const opsT=ops.slice().sort((a,b)=>b.h-a.h);const best=FROTA.slice().sort((a,b)=>util[b]-util[a])[0];
+ return`<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><h3 style="margin:0">Utilização da frota</h3><p class="meta" style="margin:4px 0 0">Horas operadas sobre a capacidade de 2 turnos de 8 h, de segunda a sábado (${wd} dias · ${cap} h por empilhadeira)</p></div><span class="chip y">Mais usada: ${best}</span></div>
+ <div class="utils"><div class="ut main">${ring(uF*100,{s:150,w:13,t:Math.round(uF*100)+'%',fs:40,sub:'frota',col:'var(--y)'})}<div><b>${n1(K.H)} h</b><span>de ${n1(cap*FROTA.length)} h possíveis</span></div></div>
+ ${FROTA.map(e=>`<div class="ut">${ring(util[e]*100,{s:104,w:10,t:Math.round(util[e]*100)+'%',fs:26,col:ECOL[e]})}<div><b>Empilhadeira ${e}</b><span>${n1(K.byE[e])} h · ${n1(Math.max(0,cap-K.byE[e]))} h ociosas</span></div></div>`).join('')}</div></div>
+ <div class="grid g2" style="margin-top:16px"><div class="card"><h3>Horas por turno</h3>${cbox('ct',250)}<div class="legend">${FROTA.map(e=>`<span><i style="background:${ECOL[e]}"></i>Empilhadeira ${e}</span>`).join('')}</div></div>
+ <div class="card"><h3>Média de horas por dia da semana</h3>${cbox('cw',250)}<p class="meta">O dia mais forte fica em destaque. Use para planejar escala e preventivas nos dias mais fracos.</p></div></div>
+ <div class="split" style="margin-top:16px"><div class="card"><h3>Matriz dos operadores</h3><p class="meta" style="margin:-8px 0 8px">Cada bolha é um operador: quanto mais à direita, mais horas; quanto mais alto, mais checklists conformes. O tamanho é a quantidade de checklists.</p>${cbox('cm',320)}
+ <div class="legend"><span><i style="background:#ffc400"></i>Na meta de 90% conformes</span><span><i style="background:#ff5a6e"></i>Abaixo da meta</span></div></div>
+ <div class="card"><h3>Pontualidade do checklist</h3><p class="meta" style="margin:-8px 0 12px">Tempo entre o início do turno e a assinatura do checklist.</p>${pont.length?pont.map(p=>`<div class="pnt"><div class="row" style="justify-content:space-between"><b>${p.x}º turno</b><span class="chip ${p.ok>=.8?'ok':p.ok>=.6?'warn':'bad'}">${Math.round(p.ok*100)}% em até 30 min</span></div>
+ <div class="pbig">${p.av<0?'-':'+'}${Math.abs(Math.round(p.av))} min<small>atraso médio · ${p.n} checklists</small></div><div class="prog ${p.ok>=.8?'ok':p.ok>=.6?'y':'bad'}"><i style="width:${p.ok*100}%"></i></div>
+ <div class="meta">Expediente médio: <b>${p.dur==null?'—':n1(p.dur)+' h'}</b></div></div>`).join(''):'<p class="empty">Sem checklists no período.</p>'}</div></div>
+ <div class="sec"><h3>Desempenho por operador</h3><span>${opsT.length} operadores</span></div>
+ <div class="card scroll">${opsT.length?`<table class="stack"><thead><tr><th>Operador</th><th class="n">Checklists</th><th class="n">Horas</th><th class="n">Média/expediente</th><th class="n">Conformes</th><th class="n">Anomalias reportadas</th><th>Sequência</th></tr></thead><tbody>
+ ${opsT.map(o=>{const an=K.cks.filter(c=>c.opId===o.id).reduce((a,c)=>a+(c.anormais||[]).length,0),cp=Math.round(o.conf/o.n*100);return`<tr><td><span class="person">${avHtml(o.id,o.nome)}<b>${esc(o.nome||'Operador')}</b></span></td><td class="n">${o.n}</td><td class="n">${n1(o.h)} h</td><td class="n">${n1(o.h/o.n)} h</td>
+ <td class="n"><span class="chip ${cp>=90?'ok':cp>=75?'warn':'bad'}">${cp}%</span></td><td class="n">${an}</td><td>${streak(o.id)} dias</td></tr>`}).join('')}</tbody></table>`:'<p class="empty">Sem dados no período.</p>'}</div>`}
+
+/* ---------- manutenção (análises) ---------- */
+function vMan2(K){const pS=new Date(K.from+'T00:00:00'),pE=new Date(),sI=pS.toISOString();const dc={},dp={};FROTA.forEach(e=>{dc[e]=0;dp[e]=0});
+ for(const o of S.os){const st=o.critica?o.aberta:(o.inicio||null);if(!st||dc[o.emp]==null)continue;const a=Math.max(+new Date(st),+pS),b=Math.min(o.concluida?+new Date(o.concluida):Date.now(),+pE);if(b>a)(o.tipo==='Preventiva'?dp:dc)[o.emp]+=(b-a)/36e5}
+ CHARTS.md={type:'bar',labels:FROTA.map(e=>'Empilhadeira '+e),series:[{name:'Corretiva',color:'var(--red)',data:FROTA.map(e=>dc[e])},{name:'Preventiva',color:'#ffc400',data:FROTA.map(e=>dp[e])}],unit:' h',stacked:true,valLabels:true,total:true};
+ const rows=FROTA.map(e=>{const corr=S.os.filter(o=>o.emp===e&&o.tipo==='Corretiva'&&o.aberta>=sI),dn=corr.filter(o=>o.concluida);const custo=S.os.filter(o=>o.emp===e&&o.concluida&&o.concluida>=sI).reduce((a,o)=>a+(+o.custo||0),0);
+  return{e,disp:K.disp[e],n:corr.length,mtbf:corr.length?K.byE[e]/corr.length:null,mttr:dn.length?dn.reduce((a,o)=>a+hrs(o.aberta,o.concluida),0)/dn.length:null,par:dc[e]+dp[e],custo,rh:K.byE[e]?custo/K.byE[e]:null,fal:K.byE[e]?corr.length/(K.byE[e]/100):null}});
+ const months=[];{const d=new Date();d.setDate(1);for(let i=5;i>=0;i--){const x=new Date(d.getFullYear(),d.getMonth()-i,1);months.push([x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0'),x.toLocaleDateString('pt-BR',{month:'short'}).replace('.','')+'/'+String(x.getFullYear()).slice(2)])}}
+ const cm={c:months.map(()=>0),p:months.map(()=>0)};S.os.forEach(o=>{if(!o.concluida||!o.custo)return;const k=dISO(new Date(o.concluida)).slice(0,7),i=months.findIndex(m=>m[0]===k);if(i>=0)(o.tipo==='Preventiva'?cm.p:cm.c)[i]+=+o.custo});
+ CHARTS.mc={type:'bar',labels:months.map(m=>m[1]),series:[{name:'Corretiva',color:'var(--red)',data:cm.c},{name:'Preventiva',color:'#ffc400',data:cm.p}],stacked:true,total:true,valLabels:true,padL:70,fmt:(v,ax)=>ax?(v>=1000?'R$ '+n1(v/1000)+' mil':'R$ '+Math.round(v)):brl(v)};
+ const bl=K.dArr.map(d=>{const end=new Date(d+'T23:59:59').toISOString();return S.os.filter(o=>o.aberta<=end&&(!o.concluida||o.concluida>end)).length}),nw=K.dArr.map(d=>S.os.filter(o=>dISO(new Date(o.aberta))===d).length);
+ CHARTS.mb={type:'line',labels:K.dArr.map(d=>d.slice(8,10)+'/'+d.slice(5,7)),series:[{name:'OS em aberto',color:'var(--ink)',area:true,data:bl},{name:'OS abertas no dia',color:'var(--red)',data:nw}],straight:true,yMax:Math.max(4,4*Math.ceil((Math.max(...bl,...nw)+1)/4)),fmt:v=>String(Math.round(v)),tipTitle:i=>fD(K.dArr[i])};
+ const done=S.os.filter(o=>o.concluida&&o.concluida>=sI);const sl=[['Crítica (8 h)',o=>o.critica],['Corretiva (24 h)',o=>!o.critica&&o.tipo==='Corretiva'],['Preventiva (48 h)',o=>o.tipo==='Preventiva']].map(([t,fn])=>{const l=done.filter(fn),ok=l.filter(o=>hrs(o.aberta,o.concluida)<=osLim(o)).length;return{t,n:l.length,p:l.length?ok/l.length:null,av:l.length?l.reduce((a,o)=>a+hrs(o.aberta,o.concluida),0)/l.length:null}});
+ const totC=rows.reduce((a,r)=>a+r.custo,0),rhF=K.H?totC/K.H:null,worst=rows.slice().sort((a,b)=>(b.fal||0)-(a.fal||0))[0];
+ return`<div class="grid g4">${kpi('Custo por hora operada',rhF==null?'—':'R$ '+rhF.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}),'manutenção ÷ horas no período')}${kpi('Horas paradas',n1(rows.reduce((a,r)=>a+r.par,0))+' h','corretiva + preventiva')}
+ ${kpi('Falhas a cada 100 h',K.H?n1(K.corr.length/(K.H/100)):'—','frota inteira')}${kpi('Empilhadeira com mais falhas',worst&&worst.fal?worst.e:'—',worst&&worst.fal?n1(worst.fal)+' falhas a cada 100 h':'sem corretivas no período')}</div>
+ <div class="grid g2" style="margin-top:16px"><div class="card"><h3>Horas paradas por empilhadeira</h3>${cbox('md',250)}<div class="legend"><span><i style="background:var(--red)"></i>Corretiva</span><span><i style="background:#ffc400"></i>Preventiva</span></div></div>
+ <div class="card"><h3>Custo de manutenção por mês</h3>${cbox('mc',250)}<div class="legend"><span><i style="background:var(--red)"></i>Corretiva</span><span><i style="background:#ffc400"></i>Preventiva</span></div></div></div>
+ <div class="split" style="margin-top:16px"><div class="card"><h3>Fila de ordens de serviço</h3><p class="meta" style="margin:-8px 0 8px">Quantas OS estavam em aberto ao fim de cada dia e quantas foram abertas no dia.</p>${cbox('mb',260)}
+ <div class="legend"><span><i style="background:var(--ink)"></i>OS em aberto</span><span><i style="background:var(--red)"></i>Abertas no dia</span></div></div>
+ <div class="card"><h3>Atendimento no prazo</h3>${sl.map(x=>`<div class="pnt"><div class="row" style="justify-content:space-between"><b>${x.t}</b><span class="chip ${x.p==null?'':x.p>=.85?'ok':x.p>=.7?'warn':'bad'}">${x.p==null?'sem OS':Math.round(x.p*100)+'% no prazo'}</span></div>
+ <div class="prog ${x.p>=.85?'ok':x.p>=.7?'y':'bad'}" style="margin-top:8px"><i style="width:${(x.p||0)*100}%"></i></div><div class="meta">${x.n} concluídas · tempo médio <b>${x.av==null?'—':n1(x.av)+' h'}</b></div></div>`).join('')}</div></div>
+ <div class="sec"><h3>Confiabilidade por empilhadeira</h3><span>${fD(K.from)} a ${fD(K.to)}</span></div>
+ <div class="card scroll"><table class="stack"><thead><tr><th>Empilhadeira</th><th class="n">Disponibilidade</th><th class="n">Corretivas</th><th class="n">MTBF</th><th class="n">MTTR</th><th class="n">Horas paradas</th><th class="n">Custo</th><th class="n">R$ por hora</th><th class="n">Falhas/100 h</th></tr></thead><tbody>
+ ${rows.map(r=>`<tr><td><span class="person"><span class="temp" style="width:34px;height:34px;font-size:17px">${r.e}</span><b>Empilhadeira ${r.e}</b></span></td><td class="n"><span class="chip ${r.disp>=.9?'ok':r.disp>=.75?'warn':'bad'}">${Math.round(r.disp*100)}%</span></td><td class="n">${r.n}</td>
+ <td class="n">${r.mtbf==null?'—':n1(r.mtbf)+' h'}</td><td class="n">${r.mttr==null?'—':n1(r.mttr)+' h'}</td><td class="n">${n1(r.par)} h</td><td class="n">${brl(r.custo)}</td><td class="n">${r.rh==null?'—':'R$ '+r.rh.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td class="n">${r.fal==null?'—':n1(r.fal)}</td></tr>`).join('')}</tbody></table>
+ <p class="meta">MTBF: horas operadas entre falhas. MTTR: tempo médio da abertura à conclusão da OS corretiva.</p></div>`}
+function vPainel(){const g=vGeral(),i=g.indexOf('</section>')+10;const K=IN.tab==='geral'?null:kpis(PER);
+ const tabs=`<div class="itabs"><div class="tabs" role="tablist">${[['geral','Visão geral'],['prod','Produtividade'],['man','Manutenção']].map(t=>`<button role="tab" data-act="itab" data-t="${t[0]}" aria-selected="${IN.tab===t[0]}">${t[1]}</button>`).join('')}</div><span class="meta" style="margin:0">Toque nos cartões e passe o mouse ou o dedo nos gráficos para ver os detalhes</span></div>`;
+ return g.slice(0,i)+tabs+(IN.tab==='geral'?g.slice(i):IN.tab==='prod'?vProd(K):vMan2(K))}
+function vGeral(){const K=kpis(PER),P=kpis(PER,PER),t=dISO(),HS=health(K);
+ const days=K.dArr.slice(-Math.min(PER,30));const vals=days.map(d=>FROTA.reduce((s,e)=>s+((K.byD[d]||{})[e]||0),0));const nice=Math.max(5,Math.ceil(Math.max(...vals,1)/5)*5);
+ const avg=vals.reduce((a,b)=>a+b,0)/(vals.length||1);const tot=Math.max(1,...Object.values(K.byE));
+ const top=Object.entries(K.byE).sort((a,b)=>b[1]-a[1])[0];
+ const titulo=K.cks.length?`${n1(K.H)} horas operadas · empilhadeira ${top[0]} lidera com ${n1(top[1])} h`:'Sem checklists no período';
+ const hit=Object.entries(K.items).sort((a,b)=>b[1]-a[1]).slice(0,7);const hmax=Math.max(1,...hit.flatMap(([k])=>FROTA.map(e=>(K.itemsE[k]||{})[e]||0)));
+ const ops=Object.values(K.byOp).sort((a,b)=>b.h-a.h);const pod=[ops[1],ops[0],ops[2]];
+ const cadAlert=S.cad.filter(c=>S.acc[c.id]?.ativo&&S.acc[c.id].perfil==='Operador').map(c=>({c,b:docIssues(c),s:docSoon(c)})).filter(x=>x.b.length||x.s.length);
+ return`<section class="hero"><div><h2>${esc(titulo)}</h2><p>${fD(K.from)} a ${fD(t)} · variação comparada aos ${PER} dias anteriores</p>
+ <div class="minis"><div class="mini"><b>${Math.round(K.dispM*100)}%</b><span>disponibilidade</span></div><div class="mini"><b>${K.conf==null?'—':Math.round(K.conf*100)+'%'}</b><span>checklists conformes</span></div>
+ <div class="mini"><b>${Math.round(HS.prevOk*FROTA.length)}/${FROTA.length}</b><span>preventivas em dia</span></div><div class="mini"><b>${K.openOS}</b><span>OS em aberto</span></div></div>
+ <div class="seg2" role="group" aria-label="Período">${[7,30,90].map(d=>`<button data-act="per" data-d="${d}" aria-pressed="${PER===d}">${d} dias</button>`).join('')}</div></div>
+ <div class="gauge">${ring(HS.sc,{s:176,w:14,t:String(HS.sc),fs:58,sub:'saúde da frota'})}<em>${HS.tier}</em></div></section>
+ ${K.semFim.length?`<div class="alert warn"><div>${K.semFim.length} expediente(s) aberto(s) há mais de 14 h sem horímetro final: ${K.semFim.map(c=>'Empilhadeira '+esc(c.emp)+' ('+esc(c.opNome)+')').join(', ')}. Encerre em Checklists.</div></div>`:''}
+ <div class="grid g4">
+ ${kpi('Horas operadas',n1(K.H)+' h',K.cks.length+' checklists',delta(K.H,P.H),spark(K.sH,'var(--yd)'),'sH')}
+ ${kpi('Checklists realizados',K.cks.length,'no período',delta(K.cks.length,P.cks.length),spark(K.sN,'var(--ink)'),'sN')}
+ ${kpi('Conformidade',K.conf==null?'—':Math.round(K.conf*100)+'%','checklists sem item anormal',delta(K.conf,P.conf,true,true),spark(K.sC,'var(--ok)'),'sC')}
+ ${kpi('OS corretivas',K.corr.length,'abertas no período',delta(K.corr.length,P.corr.length,false),spark(K.sO,'var(--red)'),'sO')}
+ ${kpi('MTTR',K.mttr==null?'—':n1(K.mttr)+' h','tempo médio de reparo',delta(K.mttr,P.mttr,false))}
+ ${kpi('MTBF',K.mtbf==null?'—':n1(K.mtbf)+' h','horas operadas por falha',delta(K.mtbf,P.mtbf,true))}
+ ${kpi('Disponibilidade',Math.round(K.dispM*100)+'%','tempo fora de parada',delta(K.dispM,P.dispM,true,true))}
+ ${kpi('Custo de manutenção',brl(K.custo),'OS concluídas no período',delta(K.custo,P.custo,false))}</div>
+ <div class="split" style="margin-top:16px">${hCard(K)}
+  <div class="card"><h3>Frota no período</h3>${FROTA.map(e=>{const p=prevInfo(e),s=empStatus(e),dp=Math.round(K.disp[e]*100);return`<div class="fr">${ring(dp,{s:78,w:8,t:dp+'%',fs:20,sub:'disp.',col:dp>=90?'var(--ok)':dp>=75?'var(--yd)':'var(--red)'})}
+  <div><div class="row" style="justify-content:space-between"><b style="font:800 26px/1 'Barlow Condensed',sans-serif">${e}</b><span class="chip ${s.chip}">${esc(s.t)}</span></div>
+  <div class="hb" style="margin:8px 0 4px"><span>Horas no período</span><b>${n1(K.byE[e])} h</b><div class="prog"><i style="width:${K.byE[e]/tot*100}%;background:${ECOL[e]}"></i></div></div>
+  <div class="hb" style="margin:4px 0 0"><span>Preventiva</span><b>${n1(p.desde)} / ${PREV_H} h</b><div class="prog ${p.rest<=0?'bad':p.rest<=25?'y':''}"><i style="width:${p.pct}%"></i></div></div></div></div>`}).join('')}</div></div>
+ <div class="grid g3" style="margin-top:16px">
+ <div class="card"><h3>Mapa de anomalias</h3>${hit.length?`<table class="heat"><thead><tr><th>Item</th>${FROTA.map(e=>`<th>${e}</th>`).join('')}</tr></thead><tbody>${hit.map(([k])=>`<tr><td class="nm">${esc(NOME[k]||k)}${CRIT.has(k)?'<span class="crit">crítico</span>':''}</td>${FROTA.map(e=>{const v=(K.itemsE[k]||{})[e]||0,a=v/hmax;return`<td style="background:${v?`color-mix(in srgb,var(--red) ${Math.round(18+a*72)}%,transparent)`:'var(--sf2)'};color:${a>.5?'#fff':'var(--ink)'}">${v||''}</td>`}).join('')}</tr>`).join('')}</tbody></table><p class="meta">Quantidade de vezes que o item foi marcado como anormal, por empilhadeira.</p>`:'<p class="empty">Nenhuma anomalia no período.</p>'}</div>
+ <div class="card"><h3>Ranking de operadores</h3>${ops.length?`<div class="podium">${pod.map((o,i)=>{const pos=[2,1,3][i];return o?`<div class="pd p${pos}">${avHtml(o.id,o.nome)}<b>${esc((o.nome||'').split(' ')[0])}</b><small>${n1(o.h)} h · ${Math.round(o.conf/o.n*100)}%</small><div class="blk">${pos}º</div></div>`:'<div></div>'}).join('')}</div>
+  ${ops.slice(3,8).map((o,i)=>`<div class="rank"><span class="medal">${i+4}</span><span class="nm"><b>${esc(o.nome||'Operador')}</b><small>${o.n} checklists · ${Math.round(o.conf/o.n*100)}% conformes · ${streak(o.id)} dias seguidos</small></span><b>${n1(o.h)} h</b></div>`).join('')}
+  <p class="meta">Horas operadas e % de checklists conformes no período.</p>`:'<p class="empty">Sem dados no período.</p>'}</div>
+ <div class="card"><h3>Documentos dos operadores</h3>${cadAlert.length?cadAlert.map(x=>`<div class="rank">${avHtml(x.c.id,x.c.nome)}<span class="nm"><b>${esc(x.c.nome)}</b><small>${[...x.b,...x.s].map(esc).join(' · ')}</small></span><span class="chip ${x.b.length?'bad':'warn'}">${x.b.length?'Bloqueado':'Vence logo'}</span></div>`).join(''):'<p class="empty">Todos os certificados e liberações médicas em dia.</p>'}</div></div>`}
+
+/* ---------- checklists (gestão) ---------- */
+function ckFiltered(){const from=FL.per==='all'?'':addD(dISO(),-(+FL.per-1));const q=FL.q.trim().toLowerCase();
+ return S.ck.filter(c=>(!from||c.data>=from)&&(!FL.emp||c.emp===FL.emp)&&(!FL.st||(FL.st==='anom'?(c.anormais||[]).length:c.status===FL.st))&&(!q||(c.opNome||'').toLowerCase().includes(q))).sort((a,b)=>(b.ini||'').localeCompare(a.ini||''))}
+function vChecklists(){const l=ckFiltered();return`<div class="head"><div><h2>Checklists registrados</h2><p>Histórico das inspeções diárias, filtrável e exportável</p></div><button class="btn ghost" data-act="csv">Copiar CSV</button></div>
+ <div class="sumrow"><span class="chip">${l.length} checklists</span><span class="chip y">${n1(l.reduce((s,c)=>s+horasCk(c),0))} h operadas</span><span class="chip ok">${l.filter(c=>c.status==='fechado'&&!(c.anormais||[]).length).length} conformes</span><span class="chip warn">${l.filter(c=>(c.anormais||[]).length).length} com anomalia</span><span class="chip bad">${l.filter(c=>c.status==='reprovado').length} reprovados</span></div>
+ <div class="filters"><label class="f">Empilhadeira<select data-fl="emp"><option value="">Todas</option>${FROTA.map(e=>`<option ${FL.emp===e?'selected':''}>${e}</option>`).join('')}</select></label>
+ <label class="f">Período<select data-fl="per">${[['7','7 dias'],['30','30 dias'],['90','90 dias'],['all','Tudo']].map(o=>`<option value="${o[0]}" ${FL.per===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></label>
+ <label class="f">Situação<select data-fl="st">${[['','Todas'],['aberto','Em uso'],['fechado','Encerrado'],['reprovado','Reprovado'],['anom','Com anomalia']].map(o=>`<option value="${o[0]}" ${FL.st===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></label>
+ <label class="f">Operador<input data-fl="q" value="${esc(FL.q)}" placeholder="Buscar nome"></label></div>
+ <div class="card scroll">${l.length?`<table class="stack"><thead><tr><th>Data</th><th>Turno</th><th>Empilhadeira</th><th>Operador</th><th class="n">Hor. inicial</th><th class="n">Hor. final</th><th class="n">Horas</th><th>Anomalias</th><th>Situação</th></tr></thead><tbody>
+ ${l.slice(0,300).map(c=>`<tr class="click" data-act="ckdet" data-id="${esc(c.id)}" tabindex="0"><td>${fD(c.data)}</td><td>${esc(c.turno)}º</td><td><b>${esc(c.emp)}</b></td><td><span class="person">${avHtml(c.opId,c.opNome)}${esc(c.opNome)}</span></td><td class="n">${n1(c.horIni)}</td><td class="n">${c.horFim!=null?n1(c.horFim):'—'}</td><td class="n">${n1(horasCk(c))}</td><td>${(c.anormais||[]).map(k=>esc(NOME[k]||k)).join(', ')}</td><td>${stChip(c)}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">Nenhum checklist com esses filtros.</p>'}</div>`}
+function mCkDet(id){const c=S.ck.find(k=>k.id===id);if(!c)return;const it=c.itens||{};const an=ITENS.filter(i=>it[i[0]]==='A'),nn=ITENS.filter(i=>it[i[0]]==='N');
+ const tot=ITENS.length,okp=Math.round(nn.length/tot*100),hrsOp=horasCk(c),aberto=c.status==='aberto',dur=c.ini?hrs(c.ini,c.fim||null):0;
+ const os=S.os.filter(o=>o.ckId===c.id);const crit=an.some(i=>i[2]);const code='CK-'+String(c.id).replace(/^ck/i,'').replace(/[^a-z0-9]/gi,'').slice(-5).toUpperCase().padStart(5,'0');
+ const tm=i=>i?new Date(i).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'—';
+ const st=aberto?['Em operação','y']:c.status==='reprovado'?['Reprovado · bloqueada','bad']:an.length?['Liberada com anomalia','warn']:['Conforme','ok'];
+ modal(`<div class="dh ${c.status==='reprovado'?'rep':''}"><div class="dnum">${esc(c.emp)}<small>empilhadeira</small></div>
+ <div class="dti"><span class="code">${code}</span><h3>Checklist de inspeção</h3><p>${fD(c.data)} · ${esc(c.turno)}º turno</p><span class="chip ${st[1]}">${st[0]}</span></div>
+ ${ring(okp,{s:96,w:9,t:nn.length+'/'+tot,fs:22,sub:'normais',col:crit?'#ff5a6e':an.length?'#ffb547':'var(--y)'})}<button type="button" class="dx2" data-m="close" aria-label="Fechar">×</button></div>
+ <div class="dop">${avHtml(c.opId,c.opNome,'width:44px;height:44px;font-size:18px')}<div><b>${esc(c.opNome||'Operador')}</b><small>Operador responsável${c.fechadoPor&&c.fechadoPor!==c.opNome?' · encerrado por '+esc(c.fechadoPor):''}</small></div></div>
+ <div class="dmet"><div class="odo"><small>Horímetro</small><div class="odr"><span>${n1(c.horIni)}</span><i></i><span class="${c.horFim==null?'pend':''}">${c.horFim!=null?n1(c.horFim):'aguardando'}</span></div></div>
+  <div><small>Horas operadas</small><b>${c.horFim!=null?n1(hrsOp)+' h':'—'}</b></div><div><small>Duração</small><b>${c.ini&&c.status!=='reprovado'?n1(dur)+' h':'—'}</b></div></div>
+ <div class="dtl"><div class="tp on"><i></i><b>${tm(c.ini)}</b><small>Checklist assinado</small></div><div class="tb ${aberto?'run':''}"></div><div class="tp ${c.fim?'on':''} ${c.status==='reprovado'?'bad':''}"><i></i><b>${c.status==='reprovado'?'Bloqueada':c.fim?tm(c.fim):'Em operação'}</b><small>${c.status==='reprovado'?'não liberada':c.fim?'Expediente encerrado':'aguardando horímetro final'}</small></div></div>
+ ${an.length?`<div class="dan"><h4>${an.length} ${an.length===1?'item anormal':'itens anormais'}</h4>${an.map(i=>`<div class="ai">${ALR}<span>${i[1]}</span>${i[2]?'<span class="crit">crítico</span>':''}</div>`).join('')}
+  ${os.map(o=>`<div class="dos"><span class="code">${osCode(o)}</span><span>${esc(o.tipo)}${o.critica?' crítica':''} · <b>${esc(o.status)}</b>${o.resp?' · '+esc(o.resp):''}</span><button type="button" class="btn sm ghost" data-m="goos">Ver na manutenção</button></div>`).join('')}</div>`:`<div class="dall">${CHK}<span>Todos os ${tot} itens inspecionados estavam normais.</span></div>`}
+ ${c.obs||c.obsFim?`<div class="dobs">${c.obs?`<blockquote><small>Observação da inspeção</small>${esc(c.obs)}</blockquote>`:''}${c.obsFim?`<blockquote><small>Observação do encerramento</small>${esc(c.obsFim)}</blockquote>`:''}</div>`:''}
+ <div class="dgr">${GRUPOS.map(g=>{const ok=g[1].filter(i=>it[i[0]]==='N').length,bad=g[1].filter(i=>it[i[0]]==='A').length;return`<section><div class="dgh"><b>${g[0]}</b><span class="dcount ${bad?'bad':'ok'}">${bad?bad+' anormal'+(bad>1?'is':''):'Tudo normal'}</span></div>
+  <div class="dseg">${g[1].map(i=>`<i class="${it[i[0]]==='A'?'a':it[i[0]]==='N'?'n':''}"></i>`).join('')}</div>
+  ${g[1].map(i=>{const v=it[i[0]];return`<div class="drow ${v==='A'?'a':v==='N'?'n':''}"><span class="dic">${v==='A'?ALR:v==='N'?CHK:''}</span><span class="dlb">${i[1].replace(/\//g,"/<wbr>")}${i[2]?'<em>crítico</em>':''}</span><span class="dst">${v==='A'?'Anormal':v==='N'?'Normal':'—'}</span></div>`}).join('')}</section>`}).join('')}</div>
+ <div class="mact">${aberto&&isMgr()?`<button class="btn y" data-m="fechar" data-id="${esc(c.id)}">Encerrar expediente</button>`:''}<button class="btn ghost" data-m="close">Fechar</button></div>`,null,'wide')}
+function csv(){const l=ckFiltered();const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+ const rows=[['Data','Turno','Empilhadeira','Operador','Horímetro inicial','Horímetro final','Horas','Situação',...ITENS.map(i=>i[1]),'Observações'].map(q).join(';')];
+ for(const c of l)rows.push([fD(c.data),c.turno,c.emp,c.opNome,c.horIni,c.horFim??'',String(horasCk(c)).replace('.',','),c.status,...ITENS.map(i=>(c.itens||{})[i[0]]||''),c.obs].map(q).join(';'));return rows.join('\n')}
+
+/* ---------- manutenção ---------- */
+const MF={view:'quadro',f:'todas',emp:''};
+const osCode=o=>'OS-'+String(o.id||'').replace(/^os/i,'').replace(/[^a-z0-9]/gi,'').slice(-5).toUpperCase().padStart(5,'0');
+const osLim=o=>o.critica?8:o.tipo==='Preventiva'?48:24;
+const osPri=o=>o.critica?['Crítica','bad']:o.tipo==='Preventiva'?['Programada','y']:['Normal',''];
+function avgDay(e,n=14){const from=addD(dISO(),-(n-1));return S.ck.filter(c=>c.emp===e&&c.data>=from).reduce((s,c)=>s+horasCk(c),0)/n}
+function forecast(e){const p=prevInfo(e),a=avgDay(e);if(p.rest<=0)return{d:0,txt:'Vencida · programe agora',date:dISO()};if(a<.1)return{d:null,txt:'Sem uso recente para prever',date:null};
+ const d=Math.ceil(p.rest/a);return{d,txt:'Previsão em ~'+d+(d===1?' dia':' dias'),date:addD(dISO(),d)}}
+function osFilter(l){return l.filter(o=>(!MF.emp||o.emp===MF.emp)&&(MF.f==='todas'||(MF.f==='criticas'&&o.critica)||(MF.f==='corretivas'&&o.tipo==='Corretiva')||(MF.f==='preventivas'&&o.tipo==='Preventiva')||(MF.f==='atrasadas'&&o.status!=='Concluída'&&hrs(o.aberta)>osLim(o))))}
+function vManut(){const mg=isMgr(),t=dISO(),l30=new Date(Date.now()-30*864e5).toISOString(),l90=new Date(Date.now()-90*864e5).toISOString();
+ const open=S.os.filter(o=>o.status!=='Concluída');const crit=open.filter(o=>o.critica);const late=open.filter(o=>hrs(o.aberta)>osLim(o));
+ const done30=S.os.filter(o=>o.status==='Concluída'&&(o.concluida||'')>=l30);const inSla=done30.filter(o=>hrs(o.aberta,o.concluida)<=osLim(o)).length;const sla=done30.length?Math.round(inSla/done30.length*100):null;
+ const corr30=done30.filter(o=>o.tipo==='Corretiva');const mttr=corr30.length?corr30.reduce((s,o)=>s+hrs(o.aberta,o.concluida),0)/corr30.length:null;
+ const custo=done30.reduce((s,o)=>s+(+o.custo||0),0);const fc=FROTA.map(e=>({e,...forecast(e)}));const prox=fc.filter(x=>x.d!=null&&x.d<=7).length;
+ const titulo=open.length?`${open.length} ${open.length===1?'ordem de serviço aberta':'ordens de serviço abertas'}${crit.length?` · ${crit.length} ${crit.length===1?'crítica':'críticas'}`:''}`:'Nenhuma ordem de serviço em aberto';
+ let h=`<section class="hero"><div><h2>${titulo}</h2><p>Corretivas abertas pelo checklist e preventivas a cada ${PREV_H} h, com previsão pelo ritmo de uso</p>
+ <div class="minis"><div class="mini"><b>${late.length}</b><span>fora do prazo</span></div><div class="mini"><b>${mttr==null?'—':n1(mttr)+' h'}</b><span>tempo médio de reparo</span></div>
+ <div class="mini"><b>${prox}</b><span>preventivas em até 7 dias</span></div><div class="mini"><b>${brl(custo)}</b><span>custo em 30 dias</span></div></div>
+ <div class="row" style="margin-top:18px"><button class="btn y" data-act="reportar" data-e="${MF.emp||FROTA[0]}">Abrir ordem de serviço</button></div></div>
+ <div class="gauge">${ring(sla??100,{s:160,w:13,t:sla==null?'—':sla+'%',fs:44,sub:'no prazo',col:sla==null||sla>=85?'var(--y)':sla>=70?'var(--y)':'#ff5a6e'})}<em>${sla==null?'Sem OS concluídas em 30 dias':done30.length+' OS concluídas em 30 dias'}</em></div></section>`;
+ h+=`<div class="grid g3">${FROTA.map(e=>{const p=prevInfo(e),s=empStatus(e),f=fc.find(x=>x.e===e);const col=p.rest<=0?'var(--red)':p.rest<=25?'var(--yd)':'var(--ink)';
+  const c30=S.os.filter(o=>o.emp===e&&o.tipo==='Corretiva'&&o.aberta>=l30),d30=c30.filter(o=>o.concluida);const mt=d30.length?d30.reduce((a,o)=>a+hrs(o.aberta,o.concluida),0)/d30.length:null;
+  const cu=S.os.filter(o=>o.emp===e&&o.concluida&&o.concluida>=l30).reduce((a,o)=>a+(+o.custo||0),0);const oe=open.filter(o=>o.emp===e).length;
+  return`<article class="card mcard ${s.k}"><div class="mtop"><div><span class="mnum">${e}</span><span class="chip ${s.chip}">${esc(s.t)}</span></div>${oe?`<span class="chip ${open.some(o=>o.emp===e&&o.critica)?'bad':''}">${oe} OS aberta${oe>1?'s':''}</span>`:'<span class="chip ok">Sem OS</span>'}</div>
+  <div class="mbody">${ring(p.pct,{s:112,w:10,t:n1(p.desde),fs:26,sub:'de '+PREV_H+' h',col})}
+  <div><div class="lbl2">Próxima preventiva</div><b class="fc ${f.d===0?'late':''}">${esc(f.txt)}</b>${f.date&&f.d>0?`<small>por volta de ${fD(f.date)} · ${n1(avgDay(e))} h/dia</small>`:''}
+  <div class="meta">${p.rest>0?'Faltam <b>'+n1(p.rest)+' h</b>':'<b style="color:var(--red)">Passou '+n1(-p.rest)+' h</b>'} · horímetro <b>${n1(p.atual)} h</b></div></div></div>
+  <div class="mstats"><div><b>${c30.length}</b><span>corretivas 30d</span></div><div><b>${mt==null?'—':n1(mt)+' h'}</b><span>reparo médio</span></div><div><b>${brl(cu)}</b><span>custo 30d</span></div></div>
+  <div class="pact"><button class="btn sm ghost" data-act="reportar" data-e="${e}">Abrir OS</button>${mg?`<button class="btn sm ghost" data-act="base" data-e="${e}">Última preventiva</button>`:''}</div></article>`}).join('')}</div>`;
+ const fl=[['todas','Todas'],['criticas','Críticas'],['atrasadas','Fora do prazo'],['corretivas','Corretivas'],['preventivas','Preventivas']];
+ h+=`<div class="sec"><h3>Ordens de serviço</h3><span>${MF.view==='quadro'?open.length+' em aberto':'últimos 90 dias'}</span></div>
+ <div class="ctool"><div class="tabs" role="tablist"><button role="tab" data-act="mview" data-v="quadro" aria-selected="${MF.view==='quadro'}">Quadro</button><button role="tab" data-act="mview" data-v="hist" aria-selected="${MF.view==='hist'}">Histórico</button></div>
+ <div class="row" style="gap:6px">${fl.map(x=>`<button class="fchip" data-act="mf" data-f="${x[0]}" aria-pressed="${MF.f===x[0]}">${x[1]}</button>`).join('')}
+ <select class="fsel" data-act2="memp" aria-label="Empilhadeira"><option value="">Todas as empilhadeiras</option>${FROTA.map(e=>`<option value="${e}" ${MF.emp===e?'selected':''}>Empilhadeira ${e}</option>`).join('')}</select></div></div>`;
+ if(MF.view==='quadro'){const lanes=[['Aberta','Aguardando atendimento',osFilter(S.os.filter(o=>o.status==='Aberta'))],['Em andamento','Em execução',osFilter(S.os.filter(o=>o.status==='Em andamento'))],['Concluída','Últimos 30 dias',osFilter(S.os.filter(o=>o.status==='Concluída'&&(o.concluida||'')>=l30))]];
+  h+=`<div class="board">${lanes.map(([t,sub,l],i)=>`<div class="lane l${i+1}"><h3>${t}<span class="chip">${l.length}</span></h3><p class="meta" style="margin:0 0 4px 18px">${sub}</p>${l.sort((a,b)=>(b.critica?1:0)-(a.critica?1:0)||(i===2?(b.concluida||'').localeCompare(a.concluida||''):(a.aberta||'').localeCompare(b.aberta||''))).slice(0,i===2?5:99).map(o=>osCard(o,mg)).join('')||'<div class="lempty">Nada aqui</div>'}${i===2&&l.length>5?`<button class="btn sm ghost" style="width:100%;margin-top:10px" data-act="mview" data-v="hist">Ver as ${l.length} no histórico</button>`:''}</div>`).join('')}</div>`}
+ else{const hl=osFilter(S.os.filter(o=>o.status==='Concluída'&&(o.concluida||'')>=l90)).sort((a,b)=>(b.concluida||'').localeCompare(a.concluida||''));
+  h+=`<div class="card scroll">${hl.length?`<table class="stack"><thead><tr><th>OS</th><th>Empilhadeira</th><th>Tipo</th><th>Problema</th><th>Solução</th><th class="n">Tempo</th><th class="n">Custo</th><th>Prazo</th></tr></thead><tbody>
+  ${hl.map(o=>{const ag=hrs(o.aberta,o.concluida),ok=ag<=osLim(o);return`<tr><td><b>${osCode(o)}</b><div class="meta" style="margin:0">${fD(dISO(new Date(o.concluida)))}</div></td><td><b>${esc(o.emp)}</b></td><td>${esc(o.tipo)}${o.critica?' <span class="chip bad">Crítica</span>':''}</td><td>${(o.itens||[]).map(k=>esc(NOME[k]||k)).join(', ')||esc(o.desc)}</td><td>${esc(o.solucao||'—')}${o.resp?`<div class="meta" style="margin:0">${esc(o.resp)}</div>`:''}</td><td class="n">${n1(ag)} h</td><td class="n">${o.custo?brl(o.custo):'—'}</td><td><span class="chip ${ok?'ok':'bad'}">${ok?'No prazo':'Atrasada'}</span></td></tr>`}).join('')}</tbody></table>`:'<p class="empty">Nenhuma OS concluída com esses filtros.</p>'}</div>`}
+ const cz={};S.os.filter(o=>o.tipo==='Corretiva'&&o.aberta>=l90&&(!MF.emp||o.emp===MF.emp)).forEach(o=>(o.itens&&o.itens.length?o.itens:['_m']).forEach(k=>cz[k]=(cz[k]||0)+1));
+ const cl=Object.entries(cz).sort((a,b)=>b[1]-a[1]).slice(0,6),cmax=Math.max(1,...cl.map(x=>x[1])),ctot=Object.values(cz).reduce((a,b)=>a+b,0);
+ h+=`<div class="grid g2" style="margin-top:16px"><div class="card"><h3>Agenda de preventivas</h3><div class="track"><div class="tline"></div>${[0,7,14,21,30].map(d=>`<span class="tick" style="left:${d/30*100}%"><i></i>${d===0?'Hoje':fD(addD(t,d)).slice(0,5)}</span>`).join('')}
+  ${fc.filter(x=>x.d!=null&&x.d<=30).map((x,i)=>`<span class="pin ${x.d===0?'late':x.d<=7?'soon':''}" style="left:${x.d/30*100}%;top:${10+i*0}px"><b>${x.e}</b></span>`).join('')}</div>
+  <div class="tlist">${fc.map(x=>`<div><span class="pin2 ${x.d===0?'late':x.d!=null&&x.d<=7?'soon':''}">${x.e}</span><span>${esc(x.txt)}${x.date&&x.d>0?' · '+fD(x.date):''}</span></div>`).join('')}</div>
+  <p class="meta">Previsão calculada pelas horas operadas nos últimos 14 dias.</p></div>
+ <div class="card"><h3>Principais causas de corretivas</h3>${cl.length?cl.map(([k,v])=>`<div class="hb"><span>${k==='_m'?'Aberta manualmente':esc(NOME[k]||k)}${CRIT.has(k)?' <span class="crit">crítico</span>':''}</span><b>${v} · ${Math.round(v/ctot*100)}%</b><div class="prog bad"><i style="width:${v/cmax*100}%"></i></div></div>`).join('')+'<p class="meta">Últimos 90 dias. Atacar os primeiros itens resolve a maior parte das paradas.</p>':'<p class="empty">Nenhuma corretiva nos últimos 90 dias.</p>'}</div></div>`;
+ return h}
+function osCard(o,mg){const lim=osLim(o),age=hrs(o.aberta,o.concluida),late=age>lim,[pt,pc]=osPri(o),done=o.status==='Concluída';
+ const title=(o.itens||[]).length?o.itens.map(k=>NOME[k]||k).join(', '):(o.desc||o.tipo);
+ return`<div class="os ${o.critica&&!done?'c':''} ${done?'done':''}"><div class="oh"><span class="code">${osCode(o)}</span><span class="row" style="gap:6px"><span class="chip ${pc}">${pt}</span><span class="chip">${esc(o.tipo)}</span></span></div>
+ <div class="ot"><span class="oemp">${esc(o.emp)}</span><b>${esc(title)}</b></div>
+ ${o.desc&&(o.itens||[]).length?`<p>${esc(o.desc)}</p>`:''}
+ <p class="meta">Aberta ${fDT(o.aberta)} por ${esc(o.abertaPor||'—')} · ${esc(o.origem||'')}${o.resp&&!done?` · técnico <b>${esc(o.resp)}</b>`:''}</p>
+ ${!done?`<div class="sla"><div class="prog ${late?'bad':age>lim*.7?'y':'ok'}"><i style="width:${Math.min(100,age/lim*100)}%"></i></div><span>${late?`<b style="color:var(--red)">Atrasada ${n1(age-lim)} h</b>`:`Restam ${n1(lim-age)} h`} · prazo ${lim} h · aberta há ${n1(age)} h</span></div>`
+ :`<div class="odone"><span class="chip ${late?'bad':'ok'}">${late?'Fora do prazo':'No prazo'} · ${n1(age)} h</span>${o.custo?`<span class="chip">${brl(o.custo)}</span>`:''}${o.resp?`<span class="chip">${esc(o.resp)}</span>`:''}</div>${o.solucao?`<p><b>Solução:</b> ${esc(o.solucao)}</p>`:''}`}
+ ${mg&&!done?`<div class="pact" style="margin-top:12px">${o.status==='Aberta'?`<button class="btn sm ghost" data-act="osini" data-id="${esc(o.id)}">Iniciar atendimento</button>`:''}<button class="btn sm" data-act="osok" data-id="${esc(o.id)}">Concluir</button></div>`:''}</div>`}
+function mIniciar(id){const o=S.os.find(x=>x.id===id);if(!o)return;modal(`<form><h3>Iniciar atendimento · ${osCode(o)}</h3><p class="meta">Empilhadeira <b>${esc(o.emp)}</b> · ${esc(o.tipo)}${o.critica?' crítica':''}</p>
+ <label class="f" style="margin-top:12px">Técnico ou empresa responsável<input name="r" value="${esc(o.resp||'')}" placeholder="Ex.: Equipe de manutenção interna"></label><div class="err"></div>
+ <div class="mact"><button type="button" class="btn ghost" data-m="close">Cancelar</button><button class="btn y" type="submit">Iniciar</button></div></form>`,async fd=>
+ W(()=>DB.doc('os/'+id).update({status:'Em andamento',inicio:nowI(),resp:(fd.r||'').trim()}),'Atendimento iniciado.').then(r=>r||false))}
+function mConcluir(id){const o=S.os.find(x=>x.id===id);if(!o)return;const pv=o.tipo==='Preventiva';
+ modal(`<form><h3>Concluir OS · Empilhadeira ${esc(o.emp)}</h3><label class="f">Serviço realizado<textarea name="s" required></textarea></label>
+ <div class="fields" style="margin-top:12px"><label class="f">Responsável / técnico<input name="r" value="${esc(o.resp||'')}"></label><label class="f">Custo (R$)<input name="c" type="number" step="0.01" min="0" inputmode="decimal"></label>
+ <label class="f">Horímetro na conclusão (h)<input name="h" type="number" step="0.1" inputmode="decimal" value="${esc(lastHor(o.emp))}" ${pv?'required':''}></label></div>
+ ${pv?'<p class="meta">O horímetro informado passa a ser a base da próxima preventiva.</p>':''}<div class="err"></div>
+ <div class="mact"><button type="button" class="btn ghost" data-m="close">Cancelar</button><button class="btn y" type="submit">Concluir e liberar</button></div></form>`,async fd=>{
+ if(!(fd.s||'').trim())return mErr('Descreva o serviço realizado.');if(pv&&(fd.h===''||isNaN(+fd.h)))return mErr('Informe o horímetro.');
+ const up={status:'Concluída',concluida:nowI(),solucao:fd.s.trim(),resp:(fd.r||'').trim(),custo:fd.c===''?0:+fd.c,concluidaPor:myName()};if(!o.inicio)up.inicio=up.concluida;if(fd.h!==''&&!isNaN(+fd.h))up.horConc=+fd.h;
+ return W(()=>DB.doc('os/'+id).update(up),'OS concluída. Empilhadeira '+o.emp+' liberada.').then(r=>r||false)})}
+function mBase(e){const p=prevInfo(e);modal(`<form><h3>Última preventiva · Empilhadeira ${esc(e)}</h3><label class="f">Horímetro em que a última preventiva foi feita (h)<input name="h" type="number" step="0.1" required value="${p.semBase?'':esc(p.base)}"></label><div class="err"></div>
+ <div class="mact"><button type="button" class="btn ghost" data-m="close">Cancelar</button><button class="btn y" type="submit">Salvar</button></div></form>`,async fd=>{if(fd.h===''||isNaN(+fd.h))return mErr('Informe o horímetro.');
+ return W(()=>DB.collection('frota').doc(e).set({horPrev:+fd.h,em:nowI(),por:myName()}),'Base de preventiva atualizada.').then(r=>r||false)})}
+
+/* ---------- cadastro ---------- */
+const CF={tab:'todos',q:''};
+const DOCI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>';
+function docState(id,val){const t=dISO();if(!id)return{st:'Não anexado',cl:'bad',pct:0};if(!val)return{st:'Sem validade informada',cl:'warn',pct:50};
+ const d=Math.round((new Date(val+'T12:00:00')-new Date(t+'T12:00:00'))/864e5);if(d<0)return{st:'Vencido há '+(-d)+(d===-1?' dia':' dias'),cl:'bad',pct:0};
+ return{st:d<=30?'Vence em '+d+(d===1?' dia':' dias'):'Válido por mais '+d+' dias',cl:d<=30?'warn':'ok',pct:Math.max(4,Math.min(100,d/365*100))}}
+function docTile(label,id,val){const s=docState(id,val);return`<div class="doc ${s.cl}"><span class="di">${DOCI}</span><div class="dx"><b>${label}</b><small>${val?'Válido até '+fD(val):'—'}</small>
+ <div class="prog ${s.cl==='bad'?'bad':s.cl==='warn'?'y':'ok'}"><i style="width:${s.pct}%"></i></div><small class="st">${esc(s.st)}</small></div>
+ ${id?`<a class="btn sm ghost" target="_blank" rel="noopener" href="${esc(docUrl(id))}">Abrir</a>`:''}</div>`}
+const roleCls=p=>p==='Administrador'?'r-adm':p==='Gestor'?'r-ges':'r-op';
+function pcard(c,pendente){const a=S.acc[c.id],perf=a?a.perfil:c.perfil,op=perf==='Operador',iss=op?docIssues(c):[],soon=op?docSoon(c):[],r=role();
+ const nck=S.ck.filter(k=>k.opId===c.id);const last=nck.reduce((m,k)=>k.data>m?k.data:m,'');
+ const sit=pendente?'<span class="chip warn">Aguardando aprovação</span>':!a.ativo?(a.recusado?'<span class="chip bad">Recusado</span>':'<span class="chip">Inativo</span>'):iss.length?'<span class="chip bad">Sem liberação</span>':soon.length?'<span class="chip warn">Documento vencendo</span>':'<span class="chip ok">Liberado</span>';
+ return`<article class="pcard ${pendente?'pend':''} ${a&&!a.ativo?'off':''}"><div class="ph">${avHtml(c.id,c.nome)}<div class="pn"><b>${esc(c.nome)}</b><span>${esc(c.funcao)} · ${esc(c.depto)}</span></div><span class="chip ${roleCls(perf)}">${esc(perf)}</span></div>
+ <div class="pmeta"><div><small>CPF</small><b>${esc(pendente?cpfMask(c.cpf):cpfHide(c.cpf))}</b></div><div><small>Situação</small>${sit}</div><div><small>Checklists</small><b>${nck.length}</b>${last?`<em style="display:block;font-size:12px">último ${fD(last).slice(0,5)}</em>`:''}</div></div>
+ ${op?`<div class="docs">${docTile('Certificado do curso',c.cert,c.certVal)}${docTile('Liberação médica',c.aso,c.asoVal)}</div>`:`<div class="nodoc">${CHK}<span>${esc(perf)} não precisa de documentos para operar e acessa todo o painel.</span></div>`}
+ <div class="pact">${pendente?`<button class="btn sm y" data-act="aprovar" data-id="${esc(c.id)}">Aprovar</button><button class="btn sm ghost" data-act="editcad" data-id="${esc(c.id)}">Revisar</button><button class="btn sm ghost" data-act="recusar" data-id="${esc(c.id)}">Recusar</button>`
+ :`<button class="btn sm ghost" data-act="editcad" data-id="${esc(c.id)}">Editar</button>${c.id!==ME.id&&(perf!=='Administrador'||r==='Administrador')?`<button class="btn sm ghost" data-act="toggle" data-id="${esc(c.id)}">${a.ativo?'Desativar':'Ativar'}</button>`:''}`}</div></article>`}
+function vCadastro(){const pend=S.cad.filter(c=>!S.acc[c.id]);const apr=S.cad.filter(c=>S.acc[c.id]).sort((a,b)=>(a.nome||'').localeCompare(b.nome||''));
+ const ativos=apr.filter(c=>S.acc[c.id].ativo);const ops=ativos.filter(c=>S.acc[c.id].perfil==='Operador');const lib=ops.filter(c=>!docIssues(c).length);
+ const venc=ops.filter(c=>docSoon(c).length).length;const pct=ops.length?Math.round(lib.length/ops.length*100):100;
+ const tabs=[['todos','Todos',apr.length],['Operador','Operadores',apr.filter(c=>S.acc[c.id].perfil==='Operador').length],['Gestor','Gestores',apr.filter(c=>S.acc[c.id].perfil==='Gestor').length],['Administrador','Administradores',apr.filter(c=>S.acc[c.id].perfil==='Administrador').length],['alerta','Com pendência',ops.filter(c=>docIssues(c).length||docSoon(c).length).length],['inativo','Inativos',apr.filter(c=>!S.acc[c.id].ativo).length]];
+ const q=CF.q.trim().toLowerCase();
+ const list=apr.filter(c=>{const a=S.acc[c.id];if(CF.tab==='inativo'){if(a.ativo)return false}else if(CF.tab==='alerta'){if(!(a.ativo&&a.perfil==='Operador'&&(docIssues(c).length||docSoon(c).length)))return false}else if(CF.tab!=='todos'&&a.perfil!==CF.tab)return false;
+  return!q||[c.nome,c.funcao,c.depto,String(c.cpf||'')].join(' ').toLowerCase().includes(q.replace(/[.\-]/g,'')||q)||(c.nome||'').toLowerCase().includes(q)});
+ let h=`<section class="hero"><div><h2>${ativos.length} ${ativos.length===1?'pessoa habilitada':'pessoas habilitadas'} no sistema</h2><p>Cadastro, permissões e documentos de quem opera as empilhadeiras</p>
+ <div class="minis"><div class="mini"><b>${lib.length}/${ops.length}</b><span>operadores liberados</span></div><div class="mini"><b>${venc}</b><span>documentos vencem em 30 dias</span></div>
+ <div class="mini"><b>${ops.length-lib.length}</b><span>operadores bloqueados</span></div><div class="mini"><b>${pend.length}</b><span>aguardando aprovação</span></div></div>
+ <div class="row" style="margin-top:18px"><button class="btn y" data-act="newcad">Novo cadastro</button></div></div>
+ <div class="gauge">${ring(pct,{s:160,w:13,t:pct+'%',fs:44,sub:'liberados',col:pct>=90?'var(--y)':pct>=70?'var(--y)':'#ff5a6e'})}<em>${pct>=90?'Equipe em dia':pct>=70?'Atenção aos documentos':'Documentação crítica'}</em></div></section>`;
+ if(!ME.edit&&!DEMO)h+=`<div class="alert warn"><div>Para ver e aprovar cadastros, seu acesso ao sistema precisa ser de Editor. Peça ao administrador para alterar no botão de compartilhar.</div></div>`;
+ if(pend.length)h+=`<div class="sec"><h3>Aguardando aprovação</h3><span>${pend.length} solicitação(ões)</span></div><div class="pgrid">${pend.map(c=>pcard(c,true)).join('')}</div>`;
+ h+=`<div class="sec"><h3>Equipe</h3><span>${list.length} de ${apr.length}</span></div>
+ <div class="ctool"><div class="tabs" role="tablist">${tabs.map(t=>`<button role="tab" data-act="cftab" data-t="${t[0]}" aria-selected="${CF.tab===t[0]}">${t[1]}<span>${t[2]}</span></button>`).join('')}</div>
+ <label class="srch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input data-cf="q" value="${esc(CF.q)}" placeholder="Buscar por nome, função ou CPF" aria-label="Buscar pessoa"></label></div>
+ ${list.length?`<div class="pgrid">${list.map(c=>pcard(c,false)).join('')}</div>`:`<div class="card empty">${apr.length?'Ninguém encontrado com esse filtro.':'Nenhum cadastro aprovado ainda. Use Novo cadastro ou aprove as solicitações.'}</div>`}`;
+ return h}
+function perfOpts(sel,self){const r=role();const o=['Operador','Gestor'];if(r==='Administrador'||DEMO)o.push('Administrador');return o.map(p=>`<option ${p===sel?'selected':''}>${p}</option>`).join('')}
+function mCad(id,self){const c=id?S.cad.find(x=>x.id===id):null;const novo=!c&&!self;const mineSelf=self&&!c;const cc=c||{};const tid=id||(self?ME.id:'');
+ modal(`<form id="cadf"><h3>${novo?'Novo cadastro':self?'Meu cadastro':'Editar cadastro'}</h3>
+ ${novo?`<label class="f">Pessoa (conta de acesso)<input id="psearch" placeholder="Digite o nome para buscar" autocomplete="off"></label><input type="hidden" name="uid" id="puid"><div class="hits" id="phits"></div><div class="meta" id="psel">Selecione quem vai usar o sistema. A pessoa precisa ter criado a conta e entrado no sistema pelo menos uma vez.</div>`:''}
+ <h4 class="mh">Dados pessoais e acesso</h4>
+ <div class="fotobox"><span class="av" id="fprev">${(cc.foto&&imgUrl(cc.foto))?`<img src="${esc(imgUrl(cc.foto))}" alt="">`:esc(ini(cc.nome||(mineSelf?ME.name:'')||'?'))}</span><div><b>Foto do colaborador</b><small>Opcional. Use uma foto de rosto, de frente e com boa luz. No celular dá para tirar na hora.</small>
+ <div class="row" style="margin-top:8px"><label class="btn sm y" tabindex="0">${cc.foto?'Trocar foto':'Incluir foto'}<input type="file" name="fotoF" id="fotoF" accept="image/*" hidden></label><button type="button" class="btn sm ghost" id="frem" ${cc.foto?'':'hidden'}>Remover</button></div></div></div>
+ <input type="hidden" name="fotoRem" id="fotoRem" value=""><div class="fields"><label class="f">Nome completo<input name="nome" required value="${esc(cc.nome||(mineSelf?ME.name:''))}"></label>
+ <label class="f">CPF<input name="cpf" required inputmode="numeric" maxlength="14" data-cpf value="${esc(cpfMask(cc.cpf))}" placeholder="000.000.000-00"></label>
+ <label class="f">Função<input name="funcao" required list="dlf" value="${esc(cc.funcao||'')}"></label>
+ <label class="f">Departamento<input name="depto" required list="dld" value="${esc(cc.depto||'')}"></label>
+ <label class="f">Perfil de permissão<select name="perfil" id="perfsel">${perfOpts(c?(S.acc[c.id]?.perfil||c.perfil):'Operador',self)}</select></label></div>
+ <datalist id="dlf">${FUNCOES.map(f=>`<option value="${f}">`).join('')}</datalist><datalist id="dld">${DEPTOS.map(f=>`<option value="${f}">`).join('')}</datalist>
+ <div id="docsbox"><h4 class="mh">Documentos obrigatórios para operadores</h4>
+ <div class="fields"><label class="f">Certificado do curso de empilhadeira (PDF ou foto)<input type="file" name="certF" accept="application/pdf,image/*">${cc.cert?`<a class="doclink" target="_blank" rel="noopener" href="${esc(docUrl(cc.cert))}">Ver anexo atual</a>`:''}</label>
+ <label class="f">Validade do certificado<input type="date" name="certVal" value="${esc(cc.certVal||'')}"></label>
+ <label class="f">Liberação médica / ASO (PDF ou foto)<input type="file" name="asoF" accept="application/pdf,image/*">${cc.aso?`<a class="doclink" target="_blank" rel="noopener" href="${esc(docUrl(cc.aso))}">Ver anexo atual</a>`:''}</label>
+ <label class="f">Validade da liberação médica<input type="date" name="asoVal" value="${esc(cc.asoVal||'')}"></label></div></div>
+ <p class="meta">Operador: acessa os módulos Operadores e Manutenção e precisa dos anexos para fazer checklist. Gestor e Administrador: acessam todo o painel e fazem checklist sem anexos. ${self?'Seu perfil passa a valer após a aprovação.':''}</p><div class="err"></div>
+ <div class="mact"><button type="button" class="btn ghost" data-m="close">Cancelar</button><button class="btn y" type="submit">Salvar cadastro</button></div></form>`,async(fd,form)=>{
+ const uid=novo?fd.uid:tid;if(!uid)return mErr('Selecione a pessoa que vai usar o sistema.');
+ if(novo&&S.cad.some(x=>x.id===uid))return mErr('Esta pessoa já tem cadastro. Use Editar.');
+ if(!cpfOk(fd.cpf))return mErr('CPF inválido.');if(S.cad.some(x=>x.id!==uid&&String(x.cpf).replace(/\D/g,'')===fd.cpf.replace(/\D/g,'')))return mErr('Já existe um cadastro com este CPF.');
+ const op=fd.perfil==='Operador';const cf=form.elements.certF.files[0],af=form.elements.asoF.files[0];
+ if(op&&!cf&&!cc.cert)return mErr('Anexe o certificado do curso de empilhadeira.');if(op&&!af&&!cc.aso)return mErr('Anexe a liberação médica.');
+ if(op&&!fd.certVal)return mErr('Informe a validade do certificado.');if(op&&!fd.asoVal)return mErr('Informe a validade da liberação médica.');
+ let cert=cc.cert||null,aso=cc.aso||null,foto=cc.foto||null;const ff=form.elements.fotoF.files[0];if(fd.fotoRem==='1')foto=null;
+ try{if(ff){if(!/^image\//.test(ff.type||'image/'))throw new Error('Escolha um arquivo de imagem para a foto.');foto=await up(await shrink(ff),'foto',uid)}if(cf)cert=await up(cf,'cert',uid);if(af)aso=await up(af,'aso',uid)}catch(e){return mErr(e.message)}
+ const doc={nome:fd.nome.trim(),cpf:fd.cpf.replace(/\D/g,''),funcao:fd.funcao.trim(),depto:fd.depto.trim(),perfil:fd.perfil,foto,cert,aso,certVal:fd.certVal||'',asoVal:fd.asoVal||'',atualizado:nowI(),criado:cc.criado||nowI()};
+ const ok=await W(()=>DB.doc('cad/'+uid).set(doc));if(!ok)return false;
+ const a=S.acc[uid];
+ if(isMgr()&&!self){if(novo||a)await W(()=>DB.doc('acesso/'+uid).set({perfil:fd.perfil,ativo:a?a.ativo:true,por:myName(),em:nowI()}))}
+ else if(self&&(ME.edit||ME.owner)&&!DEMO)await W(()=>DB.doc('acesso/'+uid).set({perfil:fd.perfil,ativo:true,por:myName(),em:nowI()}));
+ toast('Cadastro salvo.')});
+ const fi=$('#fotoF'),fp=$('#fprev'),frm=$('#frem');if(fi){fi.addEventListener('change',()=>{const f=fi.files[0];if(!f)return;const u=URL.createObjectURL(f);fp.innerHTML='';const im=document.createElement('img');im.src=u;im.alt='';fp.append(im);$('#fotoRem').value='';frm.hidden=false;fi.closest('label').firstChild.nodeValue='Trocar foto'});
+  frm.addEventListener('click',()=>{fi.value='';$('#fotoRem').value='1';fp.textContent=ini($('#cadf').elements.nome.value||'?');frm.hidden=true;fi.closest('label').firstChild.nodeValue='Incluir foto'});
+  fi.closest('label').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fi.click()}})}
+ const syncDocs=()=>{const b=$('#docsbox');if(b)b.style.opacity=$('#perfsel').value==='Operador'?1:.55};$('#perfsel').addEventListener('change',syncDocs);syncDocs();
+ if(novo){const si=$('#psearch'),hits=$('#phits');const run=async q=>{const l=DEMO?demoSearch(q):(USER?await USER.search(q):[]);
+  hits.innerHTML='';for(const p of l.filter(p=>!S.cad.some(c=>c.id===p.id)).slice(0,6)){const b=document.createElement('button');b.type='button';let im;if(p.avatarUrl){im=document.createElement('img');im.src=p.avatarUrl;im.alt=''}else{im=document.createElement('span');im.className='av';im.style.cssText='width:28px;height:28px;font-size:13px';im.textContent=ini(p.name)}const s=document.createElement('span');s.textContent=p.name;b.append(im,s);
+   b.onclick=()=>{$('#puid').value=p.id;$('#psel').textContent='Selecionado: '+p.name;hits.innerHTML='';const n=$('#cadf').elements.nome;if(!n.value)n.value=p.name};hits.append(b)}
+  if(!hits.children.length&&q)hits.innerHTML='<div class="meta">Ninguém encontrado. A pessoa precisa criar a conta e entrar no sistema uma vez.</div>'};
+  si.addEventListener('focus',()=>run(si.value));si.addEventListener('input',()=>run(si.value))}}
+async function up(file,kind,dono){if(file.size>20*1024*1024)throw new Error('Arquivo maior que 20 MB.');
+ if(DEMO){const id='demo-'+Math.random().toString(36).slice(2);DEMOURL[id]=URL.createObjectURL(file);return id}
+ if(FB)return upFB(file,kind,dono);
+ if(!ASSETS)throw new Error('Seu acesso não permite enviar anexos. Peça ao gestor para anexar os documentos.');
+ const ext=(file.name.split('.').pop()||'').toLowerCase();const map={pdf:'application/pdf',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif'};
+ const type=['application/pdf','image/jpeg','image/png','image/webp','image/gif'].includes(file.type)?file.type:map[ext];if(!type)throw new Error('Envie o documento em PDF, JPG ou PNG.');
+ try{const r=await ASSETS.upload(file,{type});return r.id}catch(e){throw new Error(e&&e.code==='too_large'?'Arquivo grande demais.':'Falha ao enviar o anexo. Tente novamente.')}}
+
+/* ---------- eventos ---------- */
+$('#main').addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;const a=b.dataset.act,id=b.dataset.id;
+ if(a==='pick'){F.emp=F.emp===b.dataset.e?null:b.dataset.e;F.itens={};F.gi=0;F.hor='';F.conf=false;F.obs='';render();if(F.emp)setTimeout(()=>$('#ckf')?.scrollIntoView({behavior:'smooth',block:'start'}),50)}
+ else if(a==='ans'){F.itens[b.dataset.k]=b.dataset.v;render()}
+ else if(a==='gans')gAnswer(b.dataset.v);else if(a==='gprev'){F.gi=Math.max(0,F.gi-1);render()}else if(a==='gnext'){F.gi=Math.min(ITENS.length,F.gi+1);render()}else if(a==='gjump'){F.gi=+b.dataset.i;render()}else if(a==='gmode'){F.mode=b.dataset.m;render()}
+ else if(a==='sendck'){b.disabled=true;await sendCk();if(document.body.contains(b))b.disabled=false}
+ else if(a==='cancelck'){Object.assign(F,{emp:null,itens:{},hor:'',obs:'',conf:false});render()}
+ else if(a==='fechar')mFechar(id);else if(a==='reportar')mReportar(b.dataset.e);
+ else if(a==='per'){PER=+b.dataset.d;render()}
+ else if(a==='itab'){IN.tab=b.dataset.t;render()}else if(a==='kpiz')kpiModal(b.dataset.k);
+ else if(a==='chm'){CH.mode=b.dataset.m;render()}else if(a==='chs'){const e=b.dataset.e;if(CH.hide.has(e))CH.hide.delete(e);else if(CH.hide.size<FROTA.length-1)CH.hide.add(e);render()}
+ else if(a==='ckdet')mCkDet(id);else if(a==='csv'){try{await navigator.clipboard.writeText(csv());toast('CSV copiado. Cole no Excel.')}catch(_){toast('Não foi possível copiar.')}}
+ else if(a==='osini')mIniciar(id);
+ else if(a==='mview'){MF.view=b.dataset.v;render()}else if(a==='mf'){MF.f=MF.f===b.dataset.f?'todas':b.dataset.f;render()}
+ else if(a==='osok')mConcluir(id);else if(a==='base')mBase(b.dataset.e);
+ else if(a==='cftab'){CF.tab=b.dataset.t;render()}
+ else if(a==='newcad')mCad(null,false);else if(a==='editcad')mCad(id,false);else if(a==='selfedit')mCad(myCad()?ME.id:null,true);
+ else if(a==='aprovar'){const c=S.cad.find(x=>x.id===id);if(c.perfil==='Administrador'&&role()!=='Administrador')return toast('Somente um administrador pode aprovar outro administrador.');
+  if(c.perfil==='Operador'&&docIssues(c).length)return toast('Operador com documentos pendentes. Revise antes de aprovar.');
+  await W(()=>DB.doc('acesso/'+id).set({perfil:c.perfil,ativo:true,por:myName(),em:nowI()}),c.nome+' aprovado.')}
+ else if(a==='recusar'){await W(()=>DB.doc('acesso/'+id).set({perfil:S.cad.find(x=>x.id===id).perfil,ativo:false,recusado:true,por:myName(),em:nowI()}),'Solicitação recusada.')}
+ else if(a==='toggle'){const x=S.acc[id];await W(()=>DB.doc('acesso/'+id).update({ativo:!x.ativo,recusado:false,por:myName(),em:nowI()}),x.ativo?'Acesso desativado.':'Acesso ativado.')}});
+$('#main').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('tr[data-act],[role=button][data-act]')){e.preventDefault();e.target.click()}});
+$('#main').addEventListener('input',e=>{const t=e.target;if(t.dataset.f){F[t.dataset.f]=t.type==='checkbox'?t.checked:t.value;if(t.dataset.f==='hor'){const low=t.value!==''&&+t.value<lastHor(F.emp),cb=$('#confbox');if(cb){cb.hidden=!low;cb.style.display=low?'flex':'none'}}}
+ if(t.dataset.act2==='memp'){MF.emp=t.value;render(true);return}
+ if(t.dataset.cf){CF.q=t.value;const pos=t.selectionStart;render(true);const q=$('[data-cf=q]');if(q){q.focus();try{q.setSelectionRange(pos,pos)}catch(_){}}}
+ if(t.dataset.fl){FL[t.dataset.fl]=t.value;if(t.tagName==='SELECT')render(true);else{const pos=t.selectionStart;render(true);const q=$('[data-fl=q]');if(q){q.focus();try{q.setSelectionRange(pos,pos)}catch(_){}}}}});
+$('#main').addEventListener('change',e=>{if(e.target.dataset.f==='turno'){F.turno=e.target.value}});
+$('#mbox').addEventListener('click',e=>{if(e.target.closest('[data-m=goos]')){closeM();location.hash='manutencao';return}const b=e.target.closest('[data-m=fechar]');if(b){const id=b.dataset.id;closeM();mFechar(id)}});
+$('#mbox').addEventListener('input',e=>{if(e.target.matches('[data-cpf]'))e.target.value=cpfMask(e.target.value)});
+
+/* ---------- demonstração ---------- */
+function memDb(){const st={},subs=[];let n=0;const rid=()=>'d'+Date.now().toString(36)+(n++);
+ const snapC=c=>{const docs=Object.entries(st[c]||{}).map(([id,d])=>({id,exists:true,data:()=>d,metadata:{fromCache:false}}));return{docs,size:docs.length,empty:!docs.length,metadata:{fromCache:false}}};
+ const emit=c=>setTimeout(()=>subs.filter(s=>s.c===c).forEach(s=>s.f()),0);
+ const ref=(c,id)=>({id,path:c+'/'+id,get:async()=>{const d=(st[c]||{})[id];return{id,exists:!!d,data:()=>d}},
+  set:async d=>{(st[c]=st[c]||{})[id]=JSON.parse(JSON.stringify(d));emit(c)},
+  update:async d=>{const o=(st[c]||{})[id];if(!o)throw{code:'invalid_argument',message:'não existe'};st[c][id]={...o,...JSON.parse(JSON.stringify(d))};emit(c)},
+  delete:async()=>{delete(st[c]||{})[id];emit(c)},
+  onSnapshot:f=>{const s={c,f:()=>{const d=(st[c]||{})[id];f({id,exists:!!d,data:()=>d,metadata:{fromCache:false}})}};subs.push(s);setTimeout(s.f,0);return()=>{}}});
+ return{_st:st,collection:c=>({path:c,doc:id=>ref(c,id||rid()),onSnapshot:f=>{const s={c,f:()=>f(snapC(c))};subs.push(s);setTimeout(s.f,0);return()=>{}}}),doc:p=>{const[c,id]=p.split('/');return ref(c,id)}}}
+const DPEOPLE=[['u-adm','Administrador Demo','Administrador'],['u-ges','Gestor Demo','Gestor'],['u-op1','Carlos Andrade','Operador'],['u-op2','Juliana Prado','Operador'],['u-op3','Marcos Teixeira','Operador'],['u-new','Pedro Henrique Costa',null]];
+function demoSearch(q){q=(q||'').toLowerCase();return[['u-x1','Ana Beatriz Rocha'],['u-x2','Bruno Siqueira'],['u-x3','Luana Freitas']].filter(p=>p[1].toLowerCase().includes(q)).map(p=>({id:p[0],name:p[1],avatarUrl:''}))}
+function seed(st){let sd=11;const R=()=>(sd=(sd*16807)%2147483647)/2147483647;const t=dISO();const cpfs=['52998224725','11144477735','39053344705','86288366757','71428793860','15350946056'];
+ st.cad={};st.acesso={};st.checklists={};st.os={};st.frota={};
+ DPEOPLE.forEach(([id,nome,perf],i)=>{const op=perf==='Operador'||perf===null;st.cad[id]={nome,cpf:cpfs[i],funcao:op?'Operador de empilhadeira':perf==='Gestor'?'Coordenador':'Gerente',depto:'Logística',perfil:perf||'Operador',
+  cert:op?'demo-doc':null,aso:op?'demo-doc':null,certVal:op?addD(t,300):'',asoVal:op?(id==='u-op3'?addD(t,-3):id==='u-op2'?addD(t,18):addD(t,160)):'',criado:t};if(perf)st.acesso[id]={perfil:perf,ativo:true}});
+ const hor={'24':4118,'25':3902,'26':5230};const ops=['u-op1','u-op2','u-op3'];const nm=Object.fromEntries(DPEOPLE.map(p=>[p[0],p[1]]));const nc=ITENS.filter(i=>!i[2]).map(i=>i[0]),cr=[...CRIT];let k=0;
+  for(let d=-34;d<=0;d++){const day=addD(t,d);const wd=new Date(day+'T12:00:00').getDay();if(wd===0)continue;
+  for(const e of FROTA)for(const tu of ['1','2']){if(R()<.18)continue;if(d===0&&tu==='2')continue;const op=ops[Math.floor(R()*3)];const h=+(4.5+R()*3.5).toFixed(1);const ini=hor[e];
+   const it={};ITENS.forEach(i=>it[i[0]]='N');const an=[];if(R()<.13){const x=nc[Math.floor(R()*nc.length)];it[x]='A';an.push(x)}if(R()<.025){const x=cr[Math.floor(R()*cr.length)];it[x]='A';an.push(x)}
+   const crit=an.some(x=>CRIT.has(x));const iniT=new Date(day+'T'+(tu==='1'?'06:1':'14:2')+Math.floor(R()*9)+':00');const open=d===0&&e==='24';
+   const id='ck'+(k++);if(open)continue;st.checklists[id]={emp:e,data:day,turno:tu,opId:op,opNome:nm[op],horIni:ini,horFim:crit||open?null:+(ini+h).toFixed(1),itens:it,anormais:an,obs:an.length?'Verificado durante a inspeção.':'',status:open?'aberto':crit?'reprovado':'fechado',ini:iniT.toISOString(),fim:crit?iniT.toISOString():open?null:new Date(+iniT+h*36e5).toISOString()};
+   if(!crit&&!open)hor[e]=+(ini+h).toFixed(1);
+   if(an.length){const old=d<-2;const ab=iniT.toISOString();const dur=crit?6+R()*30:2+R()*20;st.os['os'+k]={emp:e,tipo:'Corretiva',origem:'Checklist',ckId:id,itens:an,desc:'Registrado no checklist.',status:old?'Concluída':'Aberta',aberta:ab,critica:crit,abertaPor:nm[op],hor:ini,
+    ...(old?{inicio:new Date(+iniT+36e5).toISOString(),concluida:new Date(+iniT+dur*36e5).toISOString(),solucao:'Ajuste e substituição de componente.',resp:'Equipe de manutenção',custo:Math.round(80+R()*600)}:{})}}}}
+ st.frota={'24':{horPrev:+(hor['24']-182).toFixed(1)},'25':{horPrev:+(hor['25']-263).toFixed(1)},'26':{horPrev:+(hor['26']-96).toFixed(1)}};
+ const it0={};ITENS.forEach(i=>it0[i[0]]='N');const t0=new Date(t+'T06:12:00');st.checklists.ckopen={emp:'24',data:t,turno:'1',opId:'u-op1',opNome:nm['u-op1'],horIni:hor['24'],horFim:null,itens:it0,anormais:[],obs:'',status:'aberto',ini:t0.toISOString(),fim:null}}
+
+/* ---------- Firebase: banco de dados, login e anexos ---------- */
+function wrapFs(fdb){const clean=o=>JSON.parse(JSON.stringify(o));
+ const wrap=r=>({id:r.id,path:r.path,get:()=>r.get(),set:d=>r.set(clean(d)),update:d=>r.update(clean(d)),delete:()=>r.delete(),onSnapshot:(a,b)=>r.onSnapshot(a,b)});
+ return{collection:c=>{const col=fdb.collection(c);return{path:c,doc:id=>wrap(id?col.doc(id):col.doc()),onSnapshot:(a,b)=>col.onSnapshot(a,b)}},doc:p=>wrap(fdb.doc(p))}}
+async function shrinkMax(file,max,q){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();
+ im.onload=()=>{const sc=Math.min(1,max/Math.max(im.width,im.height)),cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(im.width*sc));cv.height=Math.max(1,Math.round(im.height*sc));
+  cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);URL.revokeObjectURL(u);cv.toBlob(b=>b?res(b):rej(new Error('Não foi possível processar a imagem.')),'image/jpeg',q)};
+ im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('Formato de imagem não suportado. Use JPG ou PNG.'))};im.src=u})}
+async function upFB(file,kind,dono){
+ const ext=(file.name.split('.').pop()||'').toLowerCase();const map={pdf:'application/pdf',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif'};
+ let type=['application/pdf','image/jpeg','image/png','image/webp','image/gif'].includes(file.type)?file.type:map[ext];
+ if(!type)throw new Error('Envie o documento em PDF, JPG ou PNG.');
+ let blob=file;if(type!=='application/pdf'&&kind!=='foto'){blob=await shrinkMax(file,1400,.72);type='image/jpeg'}
+ if(blob.size>700*1024)throw new Error(type==='application/pdf'?'PDF maior que 700 KB. Tire uma foto do documento ou reduza o PDF.':'Imagem grande demais.');
+ const dados=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(new Error('Falha ao ler o arquivo.'));r.readAsDataURL(blob)});
+ if(dados.length>1000000)throw new Error('Arquivo grande demais. Tire uma foto do documento.');
+ try{const ref=DB.collection('anexos').doc();await ref.set({dados,tipo:kind||'doc',dono:dono||ME.id,por:ME.id,mime:type,nome:(file.name||'').slice(0,120),em:nowI()});return ref.id}
+ catch(e){throw new Error('Falha ao enviar o anexo. Tente novamente.')}}
+function authGate(auth){return new Promise(res=>{const box=$('#login');let mode='in',busy=false,fin=false;
+ const ERR={'auth/invalid-credential':'E-mail ou senha incorretos.','auth/wrong-password':'E-mail ou senha incorretos.','auth/user-not-found':'E-mail ou senha incorretos.','auth/email-already-in-use':'Este e-mail já tem conta. Use Entrar.','auth/weak-password':'A senha precisa ter pelo menos 6 caracteres.','auth/invalid-email':'E-mail inválido.','auth/too-many-requests':'Muitas tentativas. Aguarde alguns minutos.','auth/network-request-failed':'Sem conexão com a internet.','auth/operation-not-allowed':'Login por e-mail e senha não está ativado no Firebase.'};
+ const done=u=>{if(fin)return;fin=true;box.hidden=true;res(u)};
+ const note=t=>{const e=box.querySelector('.lerr');if(e)e.textContent=t||''};
+ const draw=()=>{box.innerHTML=`<form class="lbox" id="lf"><div class="lmark"><svg aria-hidden="true"><use href="#fk"/></svg></div><h2>Controle de Empilhadeiras</h2><p>${mode==='in'?'Entre com seu e-mail e senha.':'Crie sua conta. Depois, o gestor aprova seu acesso.'}</p>
+  ${mode==='up'?'<label class="f">Nome completo<input name="nome" required autocomplete="name"></label>':''}
+  <label class="f">E-mail<input name="email" type="email" required autocomplete="email" inputmode="email"></label>
+  <label class="f">Senha<input name="senha" type="password" required minlength="6" autocomplete="${mode==='in'?'current-password':'new-password'}"></label>
+  <div class="lerr" role="alert"></div><button class="btn y" type="submit">${mode==='in'?'Entrar':'Criar conta'}</button>
+  <div class="llinks"><button type="button" data-l="mode">${mode==='in'?'Criar conta':'Já tenho conta'}</button>${mode==='in'?'<button type="button" data-l="reset">Esqueci a senha</button>':''}</div></form>`};
+ box.addEventListener('click',async e=>{const b=e.target.closest('[data-l]');if(!b)return;
+  if(b.dataset.l==='mode'){mode=mode==='in'?'up':'in';draw()}
+  else{const em=box.querySelector('[name=email]').value.trim();if(!em)return note('Digite seu e-mail acima.');
+   try{await auth.sendPasswordResetEmail(em);note('Enviamos um link para redefinir a senha no seu e-mail.')}catch(err){note(ERR[err.code]||'Não foi possível enviar o e-mail.')}}});
+ box.addEventListener('submit',async e=>{e.preventDefault();if(busy)return;const f=e.target.elements,btn=e.target.querySelector('[type=submit]');busy=true;btn.disabled=true;note('');
+  try{if(mode==='in'){await auth.signInWithEmailAndPassword(f.email.value.trim(),f.senha.value);done(auth.currentUser)}
+   else{const nome=f.nome.value.trim();if(nome.split(/\s+/).length<2)throw{message:'Informe nome e sobrenome.'};
+    const c=await auth.createUserWithEmailAndPassword(f.email.value.trim(),f.senha.value);await c.user.updateProfile({displayName:nome});done(c.user)}}
+  catch(err){note(ERR[err.code]||err.message||'Não foi possível entrar.')}finally{busy=false;btn.disabled=false}});
+ auth.onAuthStateChanged(u=>{if(busy||fin)return;if(u)done(u);else{box.hidden=false;draw()}})})}
+async function initFirebase(){
+ firebase.initializeApp(FIREBASE_CONFIG);const auth=firebase.auth(),fdb=firebase.firestore();FB=true;
+ const user=await authGate(auth);
+ try{await fdb.doc('usuarios/'+user.uid).set({nome:user.displayName||user.email||'',email:user.email||'',em:nowI()},{merge:true})}catch(_){}
+ let a=null;try{const sn=await fdb.doc('acesso/'+user.uid).get();a=sn.exists?sn.data():null}catch(_){}
+ const perfil=a&&a.ativo?a.perfil:null,mg=perfil==='Gestor'||perfil==='Administrador';
+ DB=wrapFs(fdb);
+ USER={search:async q=>{if(!mg)return[];q=(q||'').toLowerCase();const sn=await fdb.collection('usuarios').get();
+   return sn.docs.map(d=>({id:d.id,name:d.data().nome||d.data().email||'',avatarUrl:''})).filter(p=>p.name.toLowerCase().includes(q))}};
+ Object.assign(ME,{id:user.uid,name:user.displayName||user.email||'',owner:perfil==='Administrador',edit:mg});
+ fdb.doc('acesso/'+user.uid).onSnapshot(d=>{const x=d.exists?d.data():null;const k=x&&x.ativo?x.perfil:'';if(k!==(perfil||''))location.reload()},()=>{});
+ document.addEventListener('click',e=>{if(e.target.closest('#sair'))auth.signOut().then(()=>location.reload())})}
+
+/* ---------- inicialização ---------- */
+function bind(){const map=s=>s.docs.map(d=>({id:d.id,...d.data()}));const RD=S.rd=new Set();const done=(k,sn)=>{S.loaded++;if(!sn||!sn.metadata||!sn.metadata.fromCache)RD.add(k);render()};const fail=()=>{render()};
+ DB.collection('checklists').onSnapshot(s=>{S.ck=map(s);done('ck',s)},fail);
+ DB.collection('os').onSnapshot(s=>{S.os=map(s);done('os',s)},fail);
+ DB.collection('acesso').onSnapshot(s=>{S.acc=Object.fromEntries(map(s).map(x=>[x.id,x]));done()},fail);
+ DB.collection('frota').onSnapshot(s=>{S.fr=Object.fromEntries(map(s).map(x=>[x.id,x]));done('fr',s)},fail);
+ if(ME.edit||ME.owner||DEMO)DB.collection('cad').onSnapshot(s=>{S.cad=map(s);done()},fail);
+ else if(ME.id)DB.doc('cad/'+ME.id).onSnapshot(d=>{S.cad=d.exists?[{id:d.id,...d.data()}]:[];done()},fail);
+ setTimeout(()=>{if(!S.loaded)toast('Os dados ainda não carregaram. Verifique a conexão.')},10000)}
+function demoBar(){const b=$('#demo');b.hidden=false;b.innerHTML=`<b>Modo demonstração</b><span>dados de exemplo, nada é salvo.</span><label>Ver como <select id="demosel">${DPEOPLE.map(p=>`<option value="${p[0]}">${p[1]}${p[2]?' · '+p[2]:' · sem aprovação'}</option>`).join('')}</select></label>`;
+ $('#demosel').addEventListener('change',e=>{const p=DPEOPLE.find(x=>x[0]===e.target.value);ME.id=p[0];ME.name=p[1];ME.demoRole=p[2]||null;Object.assign(F,{emp:null,itens:{},hor:'',obs:'',conf:false});location.hash='';render()})}
+const SUN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const MOON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></svg>';
+const curTheme=()=>{const t=document.documentElement.dataset.theme;if(t==='light'||t==='dark')return t;try{return matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}catch(_){return'light'}};
+function applyTheme(t){if(t)document.documentElement.dataset.theme=t;const b=$('#thm');if(b){const d=curTheme()==='dark';b.innerHTML=d?SUN:MOON;b.title=d?'Usar tema claro':'Usar tema escuro';b.setAttribute('aria-label',b.title)}}
+{let sv=null;try{sv=localStorage.getItem('emp-theme')}catch(_){}applyTheme(sv==='light'||sv==='dark'?sv:null)}
+$('#thm').addEventListener('click',()=>{const n=curTheme()==='dark'?'light':'dark';try{localStorage.setItem('emp-theme',n)}catch(_){}applyTheme(n);setTimeout(()=>{if(cur()==='painel')drawH();Object.keys(CHARTS).forEach(drawChart)},30)});
+function tick(){const d=new Date(),T=turnoInfo(d);const t=$('#ckt');if(t){t.textContent=d.toLocaleTimeString('pt-BR');const wd=d.toLocaleDateString('pt-BR',{weekday:'long'});
+ $('#ckd').textContent=wd.charAt(0).toUpperCase()+wd.slice(1)+', '+d.toLocaleDateString('pt-BR')+' · '+T.t+'º turno';$('#cks').textContent=d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+' · '+T.t+'º turno'}
+ document.querySelectorAll('[data-since]').forEach(el=>el.textContent=fmtDur(hrs(el.dataset.since)));
+ document.querySelectorAll('[data-live=turno]').forEach(el=>el.textContent=fmtDur(T.rest)+' restantes');document.querySelectorAll('[data-live=turnobar]').forEach(el=>el.style.width=T.pct+'%')}
+tick();setInterval(tick,1000);
+addEventListener('keydown',e=>{if(!$('#modal').hidden||e.target.matches('input,textarea,select'))return;if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&/^[1-5]$/.test(e.key)&&!document.querySelector('.gb')){const v=allowed()[+e.key-1];if(v){e.preventDefault();location.hash=v}return}if(!document.querySelector('.gb'))return;const k=e.key.toLowerCase();if(k==='n'){e.preventDefault();gAnswer('N')}else if(k==='a'){e.preventDefault();gAnswer('A')}});
+(async()=>{if(FBCFG()){try{await initFirebase()}catch(e){$('#main').innerHTML='<div class="card"><h2>Erro ao conectar</h2><p>'+esc((e&&e.message)||e)+'</p></div>';return}bind();render();return}
+ const use=n=>window.claude&&typeof window.claude.use==='function'?window.claude.use(n).catch(()=>null):Promise.resolve(null);
+ const[db,user,assets]=await Promise.all([use('db'),use('user'),use('assets')]);
+ if(!db){DEMO=true;DB=memDb();seed(DB._st);Object.assign(ME,{id:'u-adm',name:'Administrador Demo',demoRole:'Administrador',owner:true,edit:true});demoBar()}
+ else{DB=db;USER=user;ASSETS=assets;if(user){const m=await user.me();Object.assign(ME,{id:m.id,name:m.name||'',owner:!!m.isOwner,edit:!!m.canEdit})}}
+ bind();render()})();
+}
+</script>
+</body>
+</html>
